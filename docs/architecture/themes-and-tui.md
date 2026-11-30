@@ -90,7 +90,7 @@ actions wait for an acknowledged compatible client.
 Held text, including `/yolo`, remains inert. Only unheld stop/approval/yolo
 controls are live. Real user-gate scheduling, original continuation reviews,
 retained responses and draft provenance follow
-[the shared command contract](https://github.com/mbianchidev/moguri/blob/main/docs/architecture/workspace-experience.md#shared-queued-command-primitives).
+[the shared command contract](https://github.com/moguri-dev/moguri/blob/main/docs/architecture/workspace-experience.md#shared-queued-command-primitives).
 
 ### Historical independent schema lineage and integration gate
 

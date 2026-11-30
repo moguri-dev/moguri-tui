@@ -61,6 +61,6 @@ project `.npmrc` maps `@moguri-dev` to `https://npm.pkg.github.com`; the token
 stays in the user `~/.npmrc`, or `NODE_AUTH_TOKEN` in CI. GitHub Packages
 requires a token even for public packages.
 
-The [Moguri desktop app](https://github.com/mbianchidev/moguri) bundles an
+The [Moguri desktop app](https://github.com/moguri-dev/moguri) bundles an
 exact pin of `@moguri-dev/tui` to ship the CLI and TUI, and installs the
 `moguri` command. Bump that pin after a release to deliver it in the app.
