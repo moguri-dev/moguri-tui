@@ -125,7 +125,7 @@ opening a PR. The tag-triggered
   protocol, local service, runtime and workers. Its
   [decisions](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/architecture/decisions.md)
   are authoritative for the shared stack.
-- The [Moguri desktop app](https://github.com/mbianchidev/moguri) (moving
+- The [Moguri desktop app](https://github.com/moguri-dev/moguri) (moving
   later to `moguri-dev/moguri-desktop`) bundles this package to ship the CLI
   and TUI, and installs the `moguri` command. It holds the product-wide
   specification, setup, settings and roadmap.

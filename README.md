@@ -9,7 +9,7 @@
 engineering work. Both are clients of
 [`@moguri-dev/sdk`](https://github.com/moguri-dev/moguri-sdk), which ships the
 local control-plane service, the runtime and the workers. The
-[Moguri desktop app](https://github.com/mbianchidev/moguri) bundles this
+[Moguri desktop app](https://github.com/moguri-dev/moguri) bundles this
 package and installs the `moguri` command.
 
 > [!NOTE]
@@ -58,7 +58,7 @@ checkout; otherwise open the installed app.
 - [Third-party components](docs/third-party.md)
 - [SDK reference](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/sdk.md)
 - Product setup, settings and roadmap: the
-  [desktop documentation](https://github.com/mbianchidev/moguri/blob/main/docs/README.md)
+  [desktop documentation](https://github.com/moguri-dev/moguri/blob/main/docs/README.md)
 
 ## Contributing, security and license
 

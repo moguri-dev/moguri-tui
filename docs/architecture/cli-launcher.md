@@ -3,7 +3,7 @@
 > [!NOTE]
 > The desktop app's bundled and installed launchers (`dist/moguri` and
 > **Install `moguri` command**) live in the
-> [desktop repository](https://github.com/mbianchidev/moguri). This
+> [desktop repository](https://github.com/moguri-dev/moguri). This
 > repository owns the package launcher (`bin/moguri.mjs`) and the CLI
 > (`apps/cli`) that those launchers run. This page keeps the shared history.
 
@@ -11,7 +11,7 @@ The desktop distribution includes the CLI, TUI, OpenTUI dependencies and pinned
 Node runtime, including for desktop-only users. Copying `Moguri.app` does not run
 the TUI or install a shell command.
 
-The current [protocol-89 responsiveness follow-up](https://github.com/mbianchidev/moguri/blob/main/docs/architecture/startup-responsiveness.md)
+The current [protocol-89 responsiveness follow-up](https://github.com/moguri-dev/moguri/blob/main/docs/architecture/startup-responsiveness.md)
 supersedes the earlier protocol-88 startup artifacts below. It preserves those
 entrypoint/ownership fixes and adds indexed reads, visible startup, bounded
 same-owner health recovery and counted session navigation. Earlier artifact
@@ -368,7 +368,7 @@ diagnostics in generated state; that is not managed Sandbox readiness or proof
 of the supplied personal log's `sandbox_setup_cancelled` provenance.
 
 The separate main-only CI run
-[41602139750](https://github.com/mbianchidev/moguri/actions/runs/41602139750),
+[41602139750](https://github.com/moguri-dev/moguri/actions/runs/41602139750),
 on base `60197e5`, ended with **both jobs exceeding their 30-minute maximum
 during tests**. Annotations also disclosed the Ubuntu-26 label migration and
 macOS-arm64 capacity queues. It was not a successful full-source qualification;

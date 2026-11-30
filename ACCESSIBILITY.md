@@ -19,7 +19,7 @@ certification or a completed audit.
 
 ## Practices
 
-The [design rules](https://github.com/mbianchidev/moguri/blob/main/docs/design.md)
+The [design rules](https://github.com/moguri-dev/moguri/blob/main/docs/design.md)
 are the detailed reference. In short:
 
 - Use semantic elements and native controls. Every icon button has an
@@ -39,7 +39,7 @@ are the detailed reference. In short:
 ## Checks
 
 - **Automated:** in the
-  [desktop repository](https://github.com/mbianchidev/moguri),
+  [desktop repository](https://github.com/moguri-dev/moguri),
   `tests/design-tokens.test.ts` checks WCAG contrast for every palette in Dark
   and Light, and that components use the shared tokens. Its hidden Playwright
   suites (`npm run test:e2e`) find controls by role and accessible name, so
@@ -51,7 +51,7 @@ are the detailed reference. In short:
 ## Known limitations
 
 - No formal accessibility audit has been performed. App-wide verification
-  ([#77](https://github.com/mbianchidev/moguri/issues/77)) is not planned for
+  ([#77](https://github.com/moguri-dev/moguri/issues/77)) is not planned for
   now (D74).
 - The embedded terminal renders to a canvas through Ghostty, so screen readers
   cannot read terminal output directly.
@@ -60,6 +60,6 @@ are the detailed reference. In short:
 
 ## Reporting a barrier
 
-Open an [issue](https://github.com/mbianchidev/moguri/issues) that describes
+Open an [issue](https://github.com/moguri-dev/moguri/issues) that describes
 the barrier, the assistive technology and macOS version you use, and the
 steps to reach it. Accessibility bugs are treated as bugs, not enhancements.

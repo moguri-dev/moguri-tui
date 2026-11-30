@@ -13,7 +13,7 @@ merged.
   contribute, including AI-assisted code, documentation and assets. Review and
   test your contribution. You must be able to explain what the code does and
   why it is needed. See the
-  [AI policy](https://github.com/mbianchidev/moguri#ai-policy).
+  [AI policy](https://github.com/moguri-dev/moguri#ai-policy).
 - **Coding agents:** read [AGENTS.md](AGENTS.md) before editing anything. It
   holds the repository's binding rules and verified commands.
 
@@ -21,7 +21,7 @@ merged.
 
 - Search [existing issues](https://github.com/moguri-dev/moguri-tui/issues)
   first. Product-wide planning lives in the
-  [Moguri desktop repository](https://github.com/mbianchidev/moguri/issues),
+  [Moguri desktop repository](https://github.com/moguri-dev/moguri/issues),
   and SDK or service bugs belong in
   [moguri-sdk](https://github.com/moguri-dev/moguri-sdk/issues).
 - **Bugs:** include the `@moguri-dev/tui` version, your macOS version, the
