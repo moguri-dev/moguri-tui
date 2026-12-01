@@ -20,23 +20,41 @@ including `@moguri-dev/sdk`, install normally beside it.
 
 ## Steps
 
+Every merge to `main` ships a release (the SDK's
+[D85](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/architecture/decisions.md#d85-every-merge-ships-a-stable-release)):
+
 1. When the release needs SDK changes, release `@moguri-dev/sdk` first (see
    [its releasing guide](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/releasing.md))
-   and bump the exact pin here.
-2. Update `version` in `package.json` and `package-lock.json` on a branch, run
-   the full local checks (`npm ci`, `npm audit --audit-level=moderate`,
-   `npm run typecheck`, `npm run build`, `npm test`, `npm run verify:package`)
-   and merge it.
-3. Tag the merge commit `v<version>` (annotated) and push the tag.
-4. [`release.yml`](../.github/workflows/release.yml) runs on macOS. It checks
+   and bump the exact pin here in the same PR.
+2. [`auto-release.yml`](../.github/workflows/auto-release.yml) runs
+   [`scripts/auto-release.mjs`](../scripts/auto-release.mjs) on each push to
+   `main`. A merge that changed the version is tagged as it is; any other merge
+   gets a `release: X.Y.Z` patch bump PR that the workflow squash-merges and
+   tags. A prerelease's patch step releases it as stable
+   (`0.32.0-alpha.11` becomes `0.32.0`). The workflow then dispatches
+   `release.yml`, because tags pushed with the workflow token never trigger it.
+3. [`release.yml`](../.github/workflows/release.yml) runs on macOS. It checks
    that the tag matches the package version, runs `npm ci`, the audit and
    typecheck, builds, packs the package without lifecycle scripts (so the
    `prepack` build output stays out of `npm pack --json`), and runs
    `verify:package` on that tarball. It then publishes the tarball to GitHub
-   Packages with the matching dist-tag, unless that version already exists,
-   and creates the GitHub release or prerelease with the tarball and
-   `SHA512SUMS`, unless the release already exists. It does not rerun the full
-   suite: that runs locally before tagging and on `main` CI.
+   Packages with the matching dist-tag (`latest` for stable versions), unless
+   that version already exists, and creates the GitHub release with the
+   tarball and `SHA512SUMS`, unless the release already exists. Standalone TUIs
+   update from these releases. It does not rerun the full suite: that runs on
+   `main` CI.
+
+Auto release needs **Allow GitHub Actions to create and approve pull
+requests** (repository Settings > Actions > General) and a `main` ruleset that
+requires no approving reviews. For a minor, major or exact version, cut it by
+hand: `node scripts/release.mjs [--dry-run] minor` (or `major`, `patch`,
+`0.33.0`) bumps it in a fresh worktree of `origin/main`, runs `npm ci`, the
+audit, typecheck, build, `npm test` and `verify:package`, then opens and merges
+the release PR with your GitHub login and waits for it to publish.
+
+The build stamps the exact version and commit (`MOGURI_BUILD_COMMIT`, or
+`git rev-parse HEAD`) into the CLI and TUI and into `dist/build-info.json`,
+which the desktop's **Settings / About** reads.
 
 When Actions cannot run, a maintainer may publish the same tag locally from a
 clean checkout of the tag after the checks above, with a classic token that

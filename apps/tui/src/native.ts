@@ -23,4 +23,6 @@ export const nativeActions: TuiNativeActions = {
   file: (path) => invoke("open", [path]),
   copy: (text) => invoke("pbcopy", [], text),
   saveExport: saveArtifactExport,
+  /** Brings up the Moguri app, which shows its own restart prompt for a downloaded update. */
+  openApp: () => invoke("open", ["-b", "dev.moguri.app"]),
 };

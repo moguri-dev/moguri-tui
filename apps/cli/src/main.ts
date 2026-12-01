@@ -1,4 +1,7 @@
 import { parseArgs } from "node:util";
+import { formatBuild } from "@moguri-dev/sdk";
+import { TUI_BUILD, tuiAbout } from "./build-info.ts";
+import { applyUpdate, checkForUpdate, installKind, readUpdateState, snoozeUpdate, type UpdateState } from "./self-update.ts";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -44,7 +47,7 @@ function desktopCheckout(start: string): { root: string; electron: string } {
 
 export async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    help: { type: "boolean" }, session: { type: "string" }, project: { type: "string" }, workspace: { type: "string" }, profile: { type: "string" }, color: { type: "string" },
+    help: { type: "boolean" }, version: { type: "boolean" }, hours: { type: "string" }, session: { type: "string" }, project: { type: "string" }, workspace: { type: "string" }, profile: { type: "string" }, color: { type: "string" },
     "acknowledge-prompt-risk": { type: "boolean" }, "accept-license": { type: "boolean" }, json: { type: "boolean" },
     "accept-dependency-metadata": { type: "boolean" }, "run-scripts": { type: "boolean" }, revision: { type: "string" },
     "confirm-remove": { type: "boolean" }, "confirm-running": { type: "boolean" }, "confirm-push": { type: "boolean" }, "confirm-review": { type: "boolean" }, "forward-access": { type: "boolean" }, children: { type: "string" }, digest: { type: "string" }, binding: { type: "string" },
@@ -64,6 +67,8 @@ export async function main(argv: string[]): Promise<void> {
     console.log(`Moguri CLI + SDK
 
 moguri [tui] [--project PATH]       Terminal client
+moguri about | --version           Installed versions and commits (TUI, bundling app, SDK, protocol)
+moguri update [status|check|apply|snooze [--hours N]]  Standalone TUI updates; a bundled TUI updates with the app
 moguri desktop                    Desktop client, same SDK
 moguri status                     Project/session IDs and current work state
 moguri models readiness MODEL_ID [required] --session ID  Exact runtime/hardware evidence, no inference
@@ -392,6 +397,21 @@ SDK: import { MoguriSdk } from "@moguri-dev/sdk"; import { connectMoguri, create
 Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
 `);
     return;
+  }
+  if (values.version) { console.log(`moguri ${formatBuild(TUI_BUILD)}`); return; }
+  if (group === "about") { console.log(tuiAbout()); return; }
+  if (group === "update") {
+    const kind = installKind(), print = (state: UpdateState) => console.log(JSON.stringify({ install: kind, current: TUI_BUILD.version, ...state }, null, 2));
+    if (!action || action === "status") { print(await readUpdateState()); return; }
+    if (kind === "bundled") throw new Error("This moguri ships inside the Moguri app and updates with it. Open Moguri > Settings > Updates.");
+    if (action === "check") { print(await checkForUpdate({ kind }, true)); return; }
+    if (action === "apply") { console.log(`Installed ${await applyUpdate({ kind })}. Restart any running moguri tui to use it.`); return; }
+    if (action === "snooze") {
+      const hours = Number(values.hours ?? "1");
+      if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 30) throw new Error("Use update snooze [--hours N] with 0 < N <= 720.");
+      print(await snoozeUpdate(new Date(Date.now() + hours * 60 * 60_000))); return;
+    }
+    throw new Error("Use update status, check, apply or snooze [--hours N].");
   }
   if (group === "worker") {
     await import("@moguri-dev/sdk/remote-bridge");

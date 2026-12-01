@@ -10,6 +10,8 @@ import { appearanceColors, attachmentStatus, compareSessionPriority, outcomeLabe
 import { agentHarnessOf, agentHarnessProduct, isAgentHarnessModel, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
+import { tuiAbout } from "../../cli/src/build-info.ts";
+import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
 import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, describeAutomationSchedule } from "@moguri-dev/sdk";
 import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
@@ -188,7 +190,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "repository-import";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "repository-import" | "update";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -198,9 +200,10 @@ type ArchiveReview = {
   /** Sessions in the tree whose work archiving stops; the user always confirms these, whatever the saved preference. */
   running: Pick<Session, "id" | "title">[];
 };
-export interface TuiNativeActions { browser: (url: string) => Promise<void>; file: (path: string) => Promise<void>; copy: (text: string) => Promise<void>; saveExport?: (path: string, document: ArtifactExport) => Promise<{ path: string; digest: string }> }
+export interface TuiNativeActions { browser: (url: string) => Promise<void>; file: (path: string) => Promise<void>; copy: (text: string) => Promise<void>; saveExport?: (path: string, document: ArtifactExport) => Promise<{ path: string; digest: string }>; openApp?: () => Promise<void> }
 
-export function TuiApp({ client: initialClient, onQuit, initialSessionId, native }: { client: MoguriClient; onQuit?: () => void; initialSessionId?: string; native?: TuiNativeActions }) {
+export function TuiApp({ client: initialClient, onQuit, initialSessionId, native, restart }: { client: MoguriClient; onQuit?: () => void; initialSessionId?: string; native?: TuiNativeActions;
+  /** Called after a clean quit when the user chose to restart into a downloaded standalone update. */ restart?: () => void }) {
   const [client, setClient] = useState(initialClient);
   const clients = useRef(new Set([initialClient]));
   const { snapshot, status, error, events, disk } = useMoguri(client);
@@ -415,6 +418,42 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       client.disconnect();
       if (onQuit) onQuit(); else renderer.destroy();
     } catch (error) { quitting.current = false; throw error; }
+  };
+  // Updates (D85): a standalone install downloads in the background; a bundled one follows the app's own download.
+  const [update, setUpdate] = useState<{ version: string; bundled: boolean } | null>(null);
+  const updateKind = useRef(installKind());
+  useEffect(() => {
+    if (updateKind.current === "source") return;
+    let active = true;
+    const tick = async () => {
+      const automatic = await client.application.status().then((status) => status.configuration.values.automaticUpdates, () => true);
+      if (!automatic || !active) return;
+      let next: { version: string; bundled: boolean } | null = null;
+      if (updateKind.current === "bundled") {
+        await client.application.updates.check(true).catch(() => undefined);
+        const operation = (await client.application.updates.status()).update.operation;
+        const version = operation?.status === "ready" ? operation.release?.manifest.version : undefined;
+        if (version && !snoozed(await readUpdateState(), version)) next = { version, bundled: true };
+      } else {
+        const ready = pendingUpdate(await checkForUpdate());
+        if (ready) next = { version: ready.version, bundled: false };
+      }
+      if (!active) return;
+      setUpdate((previous) => {
+        if (next && next.version !== previous?.version) setNotice(`Moguri ${next.bundled ? "" : "TUI "}${next.version} is downloaded. Press F6 to restart${next.bundled ? " Moguri" : ""} and install it, or snooze.`);
+        return next;
+      });
+    };
+    const run = () => { void tick().catch((error: unknown) => { if (active) setNotice(`Update check failed: ${error instanceof Error ? error.message : "unknown error"}`, true); }); };
+    run();
+    const timer = setInterval(run, CHECK_INTERVAL_MS);
+    return () => { active = false; clearInterval(timer); };
+  }, [client]);
+  const snooze = async (until: Date) => {
+    if (!update) return;
+    await snoozeUpdate(until, update.version);
+    setUpdate(null); setMode("compose");
+    setNotice(`Update snoozed until ${until.toLocaleString()}.`);
   };
   const githubAction = async (action: () => Promise<void>) => {
     if (githubPending.current) return;
@@ -675,6 +714,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
         case "settings": openSettingsEditor(false); return;
         case "project-settings": await openProjectEditor(); return;
         case "prompt": openSettingsEditor(true); return;
+        case "about": setSkillHelp({ profileId: client.profileId, text: tuiAbout() }); setMode("help"); return;
         case "trace": setMode("trace"); return;
         case "details": toggleDetails(); return;
         case "archive":
@@ -888,7 +928,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       return commandUi.current.apply(context);
     };
     const views = ["session", "sessions", "work-items", "code-requests", "sidebar", "quit", "issues", "issue", "board", "settings",
-      "project-settings", "prompt", "trace", "details", "reload-draft", "keep-draft", "cache", "linear", "mcp", "model-token", "remote-model-token", "help", "archive", "commands", "my-work"];
+      "project-settings", "prompt", "trace", "details", "reload-draft", "keep-draft", "cache", "linear", "mcp", "model-token", "remote-model-token", "help", "archive", "commands", "my-work", "about"];
     const handlers = Object.fromEntries(views.map((name) => [`client-view:${name}`, apply]));
     void client.commands.attach("tui", { ...handlers, panel: apply, session: apply, profile: apply, profiles: apply, copy: apply, export: apply, "artifact-editor": apply, "continue-work": apply, "github-view": apply },
       { canApply: (execution) => !closed && (commandUi.current?.canApply(execution) ?? false), onError: (error) => {
@@ -1044,6 +1084,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       transcript.current.scrollBy((key.name === "pageup" ? -1 : 1) * Math.max(1, transcript.current.viewport.height - 2));
       return;
     }
+    if (key.name === "f6") { key.preventDefault(); if (update) setMode("update"); else setNotice("No downloaded update is waiting."); return; }
     if (key.name === "f5") { key.preventDefault(); setMode("artifacts"); return; }
     if (key.name === "f7") {
       key.preventDefault(); void perform(async () => {
@@ -1415,6 +1456,22 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             });
           }} />}
         </box> :
+        mode === "update" && update ? <box flexGrow={1} flexDirection="column" padding={1}><text fg={colors.accent} height={2}>{`Moguri ${update.bundled ? "" : "TUI "}${update.version} is downloaded`}</text>
+          <text fg={colors.muted} height={3}>{update.bundled ? "The Moguri app installs it and restarts. Running work in every profile stops; terminals stay open." : "Restarting installs it with your package manager and reopens this TUI. The shared service and agents keep running."}</text>
+          <ThemedSelect focused flexGrow={1} options={[
+            { name: update.bundled ? "Open Moguri to install and restart" : "Restart now", value: "restart", description: "Install the downloaded update now" },
+            { name: "Snooze for 1 hour", value: "hour", description: "Ask again in an hour" },
+            { name: "Snooze until tomorrow", value: "tomorrow", description: "Ask again tomorrow at 9:00" },
+            { name: "Not now", value: "close", description: "Keep this prompt available on F6" },
+          ]} onSelect={(_, option) => {
+            if (option?.value === "hour") void perform(() => snooze(new Date(Date.now() + 60 * 60_000)));
+            else if (option?.value === "tomorrow") void perform(() => snooze(tomorrowMorning()));
+            else if (option?.value === "restart") void perform(async () => {
+              if (update.bundled) { await native?.openApp?.(); setMode("compose"); setNotice("Finish the update in Moguri: it shows the restart prompt."); return; }
+              await quit(); restart?.();
+            });
+            else setMode("compose");
+          }} /></box> :
         mode === "kupo-mode" ? <box flexGrow={1} flexDirection="column" padding={1}><text fg={colors.accent} height={2}>Kupo modes / actual effort is model-selected</text>
           <text fg={colors.muted} height={4}>Balanced uses any qualified model. Savings/Performance class models by published API price or a reviewed profile. Dynamic picks a mode per request. Workflows: Single, Cascade, Critique and Council. Effort follows each task, capped at xhigh; Performance uses High or xhigh, never Max. Context is always the selected model's qualified maximum. No permission or source acceptance is delegated here.</text>
           {kupoOptionError && <text fg={colors.error} height={3}>{safe(kupoOptionError)}</text>}
