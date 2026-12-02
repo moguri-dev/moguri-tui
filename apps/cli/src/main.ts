@@ -19,7 +19,7 @@ import { DocumentReadOptionsSchema, DocumentSearchOptionsSchema, DocumentListOpt
 import { KanbanSourceSchema, PriceProviderSchema } from "@moguri-dev/sdk";
 import { queuedSlash } from "./queued-commands.ts";
 import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeInterruptedCommand } from "@moguri-dev/sdk";
-import { PersonaDefinitionSchema, RoundupFiltersSchema, personasSlash, roundupSummary } from "@moguri-dev/sdk";
+import { PersonaDefinitionSchema, RoundupFiltersSchema, groupSlash, personasSlash, roundupSummary } from "@moguri-dev/sdk";
 import { parse as parseYaml } from "yaml";
 import { AttentionFiltersSchema, MyWorkFiltersSchema, ProjectWorkspaceModeSchema } from "@moguri-dev/sdk";
 
@@ -268,6 +268,8 @@ moguri roundups configure SOURCE_IDS [BOTS] | schedule on|off | schedule set SCH
 moguri personas list | runs | presets | add PRESET | create DEFINITION_FILE | update HANDLE DEFINITION_FILE
 moguri personas enable|pause HANDLE | delete HANDLE [--stop-running] | stop RUN_ID
   Custom agents (personas) start off. Tag an enabled one with @handle in a message; its subsession starts under Manual autonomy.
+moguri group list [--project ID] | show GROUP_ID [--json] | stop GROUP_ID [--digest TOKEN]
+  Session group overview: each chat's status, time, tokens and USD with group totals. stop without --digest prints the review and its token.
 moguri session delete --session ID --revision N --confirm-remove [--children delete|detach] [--confirm-running]
   Child-tree actions can also use the saved Settings / Retention preference. Deletion preserves ordinary artifacts and Git resources.
   Archiving or deleting a running session (or one with running subsessions) stops its work and always needs --confirm-running.
@@ -928,6 +930,14 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
         if (!current) throw new Error("Configure roundups first with: moguri roundups configure SOURCE_IDS.");
         output(await sdk.roundups.configure({ sourceIds: current.sourceIds, bots: current.bots, schedule: await schedule(args[1]), scheduleEnabled: current.status === "active" }));
       } else throw new Error("Use roundups [show] [--filters JSON] [--json], status, refresh, wait RUN_ID, stop RUN_ID, configure SOURCE_IDS [BOTS], schedule on|off or schedule set SCHEDULE_FILE.");
+    } else if (group === "group") {
+      if (action === "list" && !args.length) output(sdk.sessionGroups.list(values.project));
+      else if (action === "show" && args[0] && args.length === 1 && values.json) output(await sdk.sessionGroups.overview(args[0]));
+      else if ((action === "show" || action === "stop") && args[0] && args.length === 1) {
+        const result = await groupSlash(sdk, args[0], action === "stop" && values.digest ? `stop ${values.digest}` : action);
+        const text = result.kind === "text" ? result.text : result.kind === "ok" ? result.message : JSON.stringify(result);
+        console.log(action === "stop" && !values.digest ? text.replace(/run \/group stop ([a-f0-9]+)$/, `run moguri group stop ${args[0]} --digest $1`) : text);
+      } else throw new Error("Use group list [--project ID], show GROUP_ID [--json] or stop GROUP_ID [--digest TOKEN].");
     } else if (group === "personas") {
       const definition = async (path: string) => {
         const file = await stat(path);
