@@ -440,7 +440,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       }
       if (!active) return;
       setUpdate((previous) => {
-        if (next && next.version !== previous?.version) setNotice(`Moguri ${next.bundled ? "" : "TUI "}${next.version} is downloaded. Press F6 to restart${next.bundled ? " Moguri" : ""} and install it, or snooze.`);
+        if (next && next.version !== previous?.version) setNotice(`Moguri ${next.bundled ? "" : "TUI "}${next.version} is downloaded. Press F1 to restart${next.bundled ? " Moguri" : ""} and install it, or snooze.`);
         return next;
       });
     };
@@ -1084,7 +1084,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       transcript.current.scrollBy((key.name === "pageup" ? -1 : 1) * Math.max(1, transcript.current.viewport.height - 2));
       return;
     }
-    if (key.name === "f6") { key.preventDefault(); if (update) setMode("update"); else setNotice("No downloaded update is waiting."); return; }
+    if (key.name === "f1") { key.preventDefault(); if (update) setMode("update"); else setNotice("No downloaded update is waiting."); return; }
     if (key.name === "f5") { key.preventDefault(); setMode("artifacts"); return; }
     if (key.name === "f7") {
       key.preventDefault(); void perform(async () => {
@@ -1462,7 +1462,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: update.bundled ? "Open Moguri to install and restart" : "Restart now", value: "restart", description: "Install the downloaded update now" },
             { name: "Snooze for 1 hour", value: "hour", description: "Ask again in an hour" },
             { name: "Snooze until tomorrow", value: "tomorrow", description: "Ask again tomorrow at 9:00" },
-            { name: "Not now", value: "close", description: "Keep this prompt available on F6" },
+            { name: "Not now", value: "close", description: "Keep this prompt available on F1" },
           ]} onSelect={(_, option) => {
             if (option?.value === "hour") void perform(() => snooze(new Date(Date.now() + 60 * 60_000)));
             else if (option?.value === "tomorrow") void perform(() => snooze(tomorrowMorning()));
