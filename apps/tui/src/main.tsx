@@ -8,6 +8,8 @@ import { connectMoguri } from "@moguri-dev/sdk/node";
 import type { MoguriSdk } from "@moguri-dev/sdk";
 import { TuiApp } from "./App.tsx";
 import { nativeActions } from "./native.ts";
+import { spawn } from "node:child_process";
+import { applyUpdate } from "../../cli/src/self-update.ts";
 
 const { values } = parseArgs({ options: { project: { type: "string" }, profile: { type: "string" }, help: { type: "boolean" } } });
 if (values.help) {
@@ -25,7 +27,20 @@ if (values.help) {
       initialSessionId = existing?.id ?? (await client.command({ type: "session.create", projectId: project.id! })).id;
     }
     const renderer = await createCliRenderer({ exitOnCtrlC: false, useMouse: true });
-    createRoot(renderer).render(createElement(TuiApp, { client, initialSessionId, native: nativeActions }));
+    // Restarting into a downloaded update runs after the TUI has quit and restored the terminal, so the package
+    // manager's output stays visible; the new TUI then takes over this terminal with the same arguments.
+    const restart = () => setImmediate(() => void (async () => {
+      try {
+        console.log("Installing the downloaded Moguri TUI update...");
+        console.log(`Installed ${await applyUpdate()}. Restarting.`);
+        const child = spawn(process.execPath, process.argv.slice(1), { stdio: "inherit" });
+        child.on("exit", (code) => { process.exitCode = code ?? 1; });
+      } catch (error) {
+        console.error(`The update was not installed: ${error instanceof Error ? error.message : "unknown error"} Run moguri update apply to retry.`);
+        process.exitCode = 1;
+      }
+    })());
+    createRoot(renderer).render(createElement(TuiApp, { client, initialSessionId, native: nativeActions, restart }));
   } catch (error) {
     client?.disconnect();
     console.error(error instanceof Error ? error.message : "Moguri TUI could not start.");

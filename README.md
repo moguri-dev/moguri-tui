@@ -50,6 +50,13 @@ review digest and the chosen items copies only those. Sign-ins are never
 copied. While the session disk is on, the status line shows its live usage. `moguri desktop` works only from a Moguri desktop source
 checkout; otherwise open the installed app.
 
+`/about` and `moguri about` print the exact TUI, SDK and protocol versions with
+their commits. Standalone installs (npm, Homebrew) check GitHub releases for a
+newer stable TUI, download and verify it in the background, and show a notice:
+press F1 to restart into it, or snooze it for an hour or until tomorrow
+(`moguri update status|check|apply|snooze`). A TUI bundled in the desktop app
+follows the app's own updates. Turn this off with the automatic updates setting.
+
 ## Documentation
 
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
