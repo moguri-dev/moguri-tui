@@ -35,15 +35,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then brew install ripgrep; else sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep; fi
           rg --version
-      # npm ci retries: registry.npmjs.org idle timeouts (EIDLETIMEOUT) on hosted runners are transient.
-      - name: Install dependencies
-        run: |
-          for attempt in 1 2 3; do
-            npm ci --no-fund --no-progress && exit 0
-            echo "::warning::npm ci failed (attempt $attempt of 3); retrying in $((attempt * 15))s."
-            sleep $((attempt * 15))
-          done
-          echo "::error::npm ci failed after 3 attempts."; exit 1
+      - run: npm ci --no-fund --no-progress
       - run: npm audit --audit-level=moderate
       - run: npm run typecheck
       - run: npm run build
