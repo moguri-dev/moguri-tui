@@ -1141,9 +1141,9 @@ test("the actual TUI answers related questions one at a time, reviews them and s
   const fixture = await setupFixture(), client = await new MoguriClient(fixture.service.connection).ready();
   await fixture.configure();
   const setup = await createTestRenderer({ width: 120, height: 44, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
-  const frameUntil = async (text: string) => {
-    const deadline = Date.now() + ciTime(8000);
-    do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (setup.captureCharFrame().includes(text)) return; } while (Date.now() < deadline);
+  const frameUntil = async (text: string | RegExp) => {
+    const deadline = Date.now() + ciTime(8000), shows = (frame: string) => typeof text === "string" ? frame.includes(text) : text.test(frame);
+    do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (shows(setup.captureCharFrame())) return; } while (Date.now() < deadline);
     throw new Error(`TUI question batch did not show ${text}:\n${setup.captureCharFrame()}`);
   };
   const questions = () => fixture.service.controller.snapshot().questions;
@@ -1155,7 +1155,9 @@ test("the actual TUI answers related questions one at a time, reviews them and s
     setup.mockInput.pressKey("F6"); await frameUntil("Question 1 of 3");
     setup.mockInput.pressEnter(); await frameUntil("Question 2 of 3");
     await waitFor(() => questions()[0]?.draft && "text" in questions()[0]!.draft! ? questions()[0]!.draft : undefined);
-    setup.mockInput.pressArrow("down"); setup.mockInput.pressArrow("down"); setup.mockInput.pressEnter(); await frameUntil("Other answer");
+    // Enter only once the highlighted choice is on screen, so the keypress cannot race the question's re-render.
+    setup.mockInput.pressArrow("down"); setup.mockInput.pressArrow("down"); await frameUntil(/▶\s+Other, please specify/);
+    setup.mockInput.pressEnter(); await frameUntil("Other answer");
     await setup.mockInput.typeText("Generated custom model"); setup.mockInput.pressEnter(); await frameUntil("Question 3 of 3");
     setup.mockInput.pressArrow("down"); setup.mockInput.pressEnter(); await frameUntil("Check your answers");
     assert.deepEqual(questions().map((question) => question.draft), [{ text: "Generated page summary" }, { text: "Generated custom model", other: true }, { skipped: true }]);
