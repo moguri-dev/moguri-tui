@@ -742,7 +742,7 @@ test("the actual TUI selects opt-in Single, clears fixed tuning and shows owned 
   };
   try {
     flushSync(() => root.render(createElement(TuiApp, { client: fixture.sdk }))); await frameUntil("Write a prompt");
-    setup.mockInput.pressKey("m", { ctrl: true }); await frameUntil("Moguri Single alpha");
+    setup.mockInput.pressKey("m", { ctrl: true }); await frameUntil("Moguri Single beta");
     setup.mockInput.pressArrow("down"); setup.mockInput.pressArrow("down"); setup.mockInput.pressEnter();
     await waitFor(() => fixture.session().controls.modelId === "kupo"); await frameUntil("Write a prompt");
     assert.equal(fixture.session().controls.modelOptions, undefined); assert.equal(fixture.requests.length, 0);

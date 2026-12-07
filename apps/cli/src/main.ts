@@ -297,7 +297,6 @@ moguri storage status|preview PATH  Review all-profile store and retained resour
 moguri storage move PATH --digest SHA --confirm-write  Quiesce, copy and retire; restart clients explicitly
 moguri storage disk status|size GB|off  Optional fixed-size virtual disk for new session worktrees
 moguri updates status|history|read ID|check|cancel ID
-moguri updates token|clear-token     Optional read-only release token through piped stdin only
 moguri updates install-preview ID  Exact owned app/backup review; native install needs desktop confirmation
 moguri notification-sounds list|read ID  Profile-owned audio metadata, no playback
 moguri notification-sounds import FILE.wav --confirm-write  Explicit bounded snapshot
@@ -497,8 +496,7 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       else if (action === "check" && !args.length) output(await sdk.application.updates.check());
       else if (action === "cancel" && args.length === 1) output(await sdk.application.updates.cancel(args[0]!));
       else if (action === "install-preview" && args.length === 1) output(await sdk.application.updates.installPreview(args[0]!));
-      else if ((action === "token" || action === "clear-token") && !args.length) { await sdk.application.updates.setToken(action === "token" ? await credential(512) : null); output({ configured: action === "token" }); }
-      else throw new Error("Use updates status, history, read/check/cancel, token/clear-token or install-preview ID. The separate PAT must use stdin; no token, application replacement or restart is inferred from model output.");
+      else throw new Error("Use updates status, history, read/check/cancel or install-preview ID. Updates read public releases anonymously; no application replacement or restart is inferred from model output.");
     } else if (group === "storage") {
       if (action === "disk") {
         const [operation = "status", value] = args, revision = async () => (await sdk.application.disk.status()).disk.disk?.revision ?? 0;
