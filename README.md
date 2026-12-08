@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 ![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey.svg)
-![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)
+![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)
 
 `@moguri-dev/tui` is the terminal UI and the `moguri` command-line interface of
 [Moguri](https://github.com/moguri-dev), a model-agnostic AI harness for
@@ -13,7 +13,7 @@ local control-plane service, the runtime and the workers. The
 package and installs the `moguri` command.
 
 > [!NOTE]
-> This is an **alpha** for macOS on Apple silicon (Node.js 26). The package is
+> This is a **beta** for macOS on Apple silicon (Node.js 26). The package is
 > published only to GitHub Packages; nothing is on npmjs yet.
 
 ## Install
