@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Only the latest published Moguri release receives security fixes. Moguri is an
-alpha: fixes ship in a new release rather than as patches to older versions.
+Only the latest published Moguri release receives security fixes. Moguri is a
+beta: fixes ship in a new release rather than as patches to older versions.
 Builds from `main` or a feature branch are development builds and are not
 supported releases.
 
@@ -58,5 +58,5 @@ Report those to their maintainers. The
 names them.
 
 Moguri's macOS builds are ad-hoc signed and not notarized. That is a known
-property of the alpha, not a vulnerability. See
+property of the beta, not a vulnerability. See
 [releasing](https://github.com/moguri-dev/moguri/blob/main/docs/releasing.md).
