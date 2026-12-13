@@ -1147,6 +1147,19 @@ test("the actual TUI answers related questions one at a time, reviews them and s
     throw new Error(`TUI question batch did not show ${text}:\n${setup.captureCharFrame()}`);
   };
   const questions = () => fixture.service.controller.snapshot().questions;
+  // A saved answer re-renders the question and can put the highlight back on the first choice, so move one row at a time
+  // from what the screen shows instead of sending a fixed number of keys.
+  const highlight = async (target: RegExp) => {
+    for (let press = 0; press < 8; press++) {
+      await setup.flush();
+      const before = setup.captureCharFrame();
+      if (target.test(before)) return;
+      setup.mockInput.pressArrow("down");
+      const moved = Date.now() + ciTime(1000);
+      do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); } while (setup.captureCharFrame() === before && Date.now() < moved);
+    }
+    await frameUntil(target);
+  };
   try {
     flushSync(() => root.render(createElement(TuiApp, { client }))); await frameUntil("Write a prompt");
     await setup.mockInput.typeText("generated batched questions"); setup.mockInput.pressEnter({ ctrl: true, shift: true });
@@ -1156,7 +1169,7 @@ test("the actual TUI answers related questions one at a time, reviews them and s
     setup.mockInput.pressEnter(); await frameUntil("Question 2 of 3");
     await waitFor(() => questions()[0]?.draft && "text" in questions()[0]!.draft! ? questions()[0]!.draft : undefined);
     // Enter only once the highlighted choice is on screen, so the keypress cannot race the question's re-render.
-    setup.mockInput.pressArrow("down"); setup.mockInput.pressArrow("down"); await frameUntil(/▶\s+Other, please specify/);
+    await highlight(/▶\s+Other, please specify/);
     setup.mockInput.pressEnter(); await frameUntil("Other answer");
     await setup.mockInput.typeText("Generated custom model"); setup.mockInput.pressEnter(); await frameUntil("Question 3 of 3");
     setup.mockInput.pressArrow("down"); setup.mockInput.pressEnter(); await frameUntil("Check your answers");
