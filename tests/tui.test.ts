@@ -1059,7 +1059,7 @@ test("the actual TUI captures explicit typed files and inspects them without pre
     await setup.mockInput.typeText(`/attach-file ${path}`); setup.mockInput.pressEnter();
     const attachment = await waitFor(() => fixture.session().draft.attachments[0]);
     assert.equal(attachment.kind, "local_file");
-    await frameUntil("Write a prompt");
+    await frameUntil("@generated-tui-context.txt");
     await setup.mockInput.typeText(`/attached ${attachment.id}`); setup.mockInput.pressEnter();
     await frameUntil("Generated explicit TUI context.");
     assert.equal(fixture.requests.length, 0);
