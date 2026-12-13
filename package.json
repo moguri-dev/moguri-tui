@@ -32,7 +32,8 @@
   "files": [
     "bin",
     "dist",
-    "docs/third-party.md"
+    "docs/third-party.md",
+    "skills"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",

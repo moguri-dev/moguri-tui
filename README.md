@@ -57,8 +57,15 @@ press F1 to restart into it, or snooze it for an hour or until tomorrow
 (`moguri update status|check|apply|snooze`). A TUI bundled in the desktop app
 follows the app's own updates. Turn this off with the automatic updates setting.
 
+Coding agents can drive Moguri too: `moguri agent-context` prints a JSON
+contract, `moguri sessions create|send|wait|status|ls|attach --json` start,
+prompt and wait for sessions with stable exit codes, `moguri agent-mcp` serves
+the same operations as MCP tools, and `moguri agent-skill` prints the skill
+that teaches an agent to use them. See [the agent CLI](docs/agent-cli.md).
+
 ## Documentation
 
+- [Agent-operable CLI, MCP tools and skill](docs/agent-cli.md)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 - [Terminal UI and themes](docs/architecture/themes-and-tui.md) and the
   [command launcher](docs/architecture/cli-launcher.md)

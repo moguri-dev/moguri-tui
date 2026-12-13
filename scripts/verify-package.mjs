@@ -14,9 +14,9 @@ try {
   const archive = process.argv[2] ? resolve(process.argv[2]) :
     join(temporary, JSON.parse(execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", temporary], { encoding: "utf8" }))[0].filename);
   const listed = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).trim().split("\n").map((path) => path.replace(/^package\//, ""));
-  const unexpected = listed.filter((path) => !/^(bin\/|dist\/|docs\/third-party\.md$|LICENSE\.md$|README\.md$|package\.json$)/.test(path));
-  assert.deepEqual(unexpected, [], "The package must ship only the launcher, built bundles, notices, license, README and manifest.");
-  for (const path of ["bin/moguri.mjs", "dist/cli.mjs", "dist/tui.mjs", "dist/THIRD_PARTY_NOTICES.md", "LICENSE.md"]) assert.ok(listed.includes(path), `The package is missing ${path}.`);
+  const unexpected = listed.filter((path) => !/^(bin\/|dist\/|skills\/moguri-sessions\/SKILL\.md$|docs\/third-party\.md$|LICENSE\.md$|README\.md$|package\.json$)/.test(path));
+  assert.deepEqual(unexpected, [], "The package must ship only the launcher, built bundles, the agent skill, notices, license, README and manifest.");
+  for (const path of ["bin/moguri.mjs", "dist/cli.mjs", "dist/tui.mjs", "dist/THIRD_PARTY_NOTICES.md", "skills/moguri-sessions/SKILL.md", "LICENSE.md"]) assert.ok(listed.includes(path), `The package is missing ${path}.`);
 
   const consumer = join(temporary, "consumer");
   execFileSync("mkdir", [consumer]);
@@ -32,6 +32,8 @@ try {
   const run = (command, args) => spawnSync(command, args, { cwd: consumer, encoding: "utf8", env: { ...process.env, MOGURI_STATE_DIR: join(temporary, "state") }, timeout: 30_000 });
   const cli = run(join(consumer, "node_modules", ".bin", "moguri"), ["--help"]);
   assert.equal(cli.status, 0, cli.stderr); assert.match(cli.stdout, /Moguri CLI \+ SDK/);
+  const skill = run(join(consumer, "node_modules", ".bin", "moguri"), ["agent-skill"]);
+  assert.equal(skill.status, 0, skill.stderr); assert.match(skill.stdout, /^---\nname: moguri-sessions\n/);
   const tui = run(process.execPath, [join(consumer, "node_modules", manifest.name, "dist", "tui.mjs"), "--help"]);
   assert.equal(tui.status, 0, tui.stderr); assert.match(tui.stdout, /Moguri TUI/);
   // Outside a desktop source checkout, moguri desktop refuses instead of guessing an app location.

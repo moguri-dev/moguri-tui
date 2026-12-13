@@ -12,6 +12,7 @@ import { connectMoguri, loadNotificationSoundFile, saveArtifactExport, stopMogur
 import { serveGatewayMcp } from "@moguri-dev/sdk/mcp";
 import { audioFromBase64, compareSessionOrder, profileImportChoices, defaultSettings, parse, DraftEditor, SettingsSchema, ProjectSettingsSchema, SessionChangesSchema, ModelOptionsSchema, ConfigurationSpecSchema, ControlDefaultsSchema, ProfileChangesSchema, ArtifactDraftSchema, ArtifactChangesSchema, ArtifactKindSchema, CandidatePatchSchema, CandidateGenerationInputSchema, ProjectArtifactChoiceSchema, isRecord, SYSTEM_PROMPT_WARNING, IssueInputSchema, BoardConfigSchema, sessionChildBindings, type ControlDefaults, type SessionChildrenReview } from "@moguri-dev/sdk";
 import { BUDGET_WARNING, BudgetLimitSchema, SessionBudgetSchema, ModelRoleSchema, BudgetQuerySchema, TelemetryQuerySchema } from "@moguri-dev/sdk";
+import { agentCli, isAgentCommand, serveAgentMcp } from "./agent-cli.ts";
 import { compoundCommand } from "./compound.ts";
 import { winddownCommand } from "./winddown.ts";
 import { decisionCommand } from "./decisions.ts";
@@ -60,7 +61,7 @@ export async function main(argv: string[]): Promise<void> {
     confirmations: { type: "string" }, registry: { type: "string" },
     "capture-id": { type: "string" }, root: { type: "string" }, hold: { type: "boolean" }, repository: { type: "string" },
     model: { type: "string" }, provider: { type: "string" }, role: { type: "string" }, folder: { type: "string" }, filters: { type: "string" },
-    "workspace-mode": { type: "string" }, paused: { type: "boolean" }, "stop-running": { type: "boolean" }, "no-project": { type: "boolean" },
+    "workspace-mode": { type: "string" }, timeout: { type: "string" }, "max-chars": { type: "string" }, delivery: { type: "string" }, all: { type: "boolean" }, paused: { type: "boolean" }, "stop-running": { type: "boolean" }, "no-project": { type: "boolean" },
   } });
   const [group = "tui", action, ...args] = positionals;
   if (values.help || group === "help") {
@@ -71,6 +72,10 @@ moguri about | --version           Installed versions and commits (TUI, bundling
 moguri update [status|check|apply|snooze [--hours N]]  Standalone TUI updates; a bundled TUI updates with the app
 moguri desktop                    Desktop client, same SDK
 moguri status                     Project/session IDs and current work state
+moguri agent-context              For coding agents: the JSON contract, projects and sessions (docs/agent-cli.md)
+moguri sessions create|send|wait|status|ls|attach --json  Start, prompt and wait for sessions; stable exit codes
+moguri agent-mcp                  The same session operations as MCP tools over stdio
+moguri agent-skill [path]         The skill that teaches an agent these commands (copy it into your agent's skills folder)
 moguri models readiness MODEL_ID [required] --session ID  Exact runtime/hardware evidence, no inference
 moguri models readiness-target MODEL_ID --session ID     Current authenticated execution binding
 moguri models runtime-preview MODEL_ID --session ID      Exact fixed version command and binary identity, no execution
@@ -434,6 +439,26 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       const connection = await (action === "restart" ? restartMoguriService(options) : ensureConnection(options));
       console.log(JSON.stringify({ pid: connection.pid, protocolVersion: connection.protocolVersion, stateDir }));
     }
+    return;
+  }
+  if (group === "agent-skill") {
+    // The skill ships next to the CLI: ../skills from the built bundle, three levels up from this source file.
+    const here = dirname(fileURLToPath(import.meta.url));
+    const path = [join(here, "..", "skills"), join(here, "..", "..", "..", "skills")].map((root) => join(root, "moguri-sessions", "SKILL.md")).find((candidate) => existsSync(candidate));
+    if (!path) throw new Error("This moguri was installed without its agent skill. Reinstall it, or read docs/agent-cli.md in the moguri-tui repository.");
+    if (action === "path" && !args.length) console.log(path);
+    else if (!action) process.stdout.write(await readFile(path, "utf8"));
+    else throw new Error("Use moguri agent-skill to print the skill, or moguri agent-skill path for its file.");
+    return;
+  }
+  if (isAgentCommand(group) || group === "agent-mcp") {
+    let agentSdk: Awaited<ReturnType<typeof connectMoguri>> | null = null;
+    try {
+      // A failed connection is reported in the contract's own JSON shape, like every other failure.
+      const opened = connectMoguri({ profileId: values.profile ?? process.env.MOGURI_PROFILE_ID }).then((connected) => agentSdk = connected);
+      if (group === "agent-mcp") await serveAgentMcp(await opened);
+      else process.exitCode = await agentCli(opened, group, action, args, values);
+    } finally { const connected = agentSdk as Awaited<ReturnType<typeof connectMoguri>> | null; if (connected) { try { await connected.commands.detachAll(); } finally { connected.disconnect(); } } }
     return;
   }
   const sdk = await connectMoguri({ profileId: values.profile ?? process.env.MOGURI_PROFILE_ID });
