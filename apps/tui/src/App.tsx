@@ -1060,7 +1060,8 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       const trigger = parseAttachmentTrigger(editor.getState().text);
       if (trigger) {
         key.preventDefault(); key.stopPropagation();
-        show({ selectedType: attachmentTriggers[trigger.prefix], query: trigger.query, guidance: "Choose explicit /attach-file, /attach-image, /attach-folder, /attach-github, /attach-session or /attach for project files. Preview/confirm source snapshots before sending. Terminal clipboard images use a path fallback. The current prefix text has not attached or executed anything." });
+        if (trigger.prefix === "@") show({ selectedType: attachmentTriggers["@"], query: trigger.query, personas: client.personas.matching(trigger.query, session?.projectId ?? null).map((persona) => `@${persona.handle} ${persona.name}`), guidance: "Sending a message that mentions an enabled persona starts its linked subsession. Attach files with &. Nothing has been sent." });
+        else show({ selectedType: attachmentTriggers[trigger.prefix], query: trigger.query, guidance: "Choose explicit /attach-file, /attach-image, /attach-folder, /attach-github, /attach-session or /attach for project files. Preview/confirm source snapshots before sending. Terminal clipboard images use a path fallback. The current prefix text has not attached or executed anything." });
         return;
       }
       if (tuiCommandSuggestions(editor.getState().text).length) return;
@@ -2079,7 +2080,7 @@ function TuiComposer({ editor, session, focused, compact, focus, submit, run }: 
         mirror.current.text = null;
         if (text !== editor.getState().text) editor.edit(text);
       }} />
-    {draft.attachments.length > 0 && <text fg={colors.accent}>{safe(draft.attachments.map((attachment) => `@${attachment.path}${attachment.kind === "document" ? ` [${attachmentStatus(attachment)}] ${attachment.id}` : ""}`).join("  "))}</text>}
+    {draft.attachments.length > 0 && <text fg={colors.accent}>{safe(draft.attachments.map((attachment) => `${attachment.kind === "project_file" ? "&" : "^"}${attachment.path}${attachment.kind === "document" ? ` [${attachmentStatus(attachment)}] ${attachment.id}` : ""}`).join("  "))}</text>}
     <text fg={draft.error ? colors.error : colors.muted}>{draft.error ?? (draft.saving ? "Saving draft..." : draft.dirty ? "Unsent edits" : "Draft saved")}</text>
     {focused && suggestions.length > 0 && <box id="tui-slash-suggestions" flexDirection="column" border={limitedSuggestions ? false : ["top"]} borderColor={colors.border}>
       {!limitedSuggestions && <text fg={colors.muted}>Commands / Up/Down choose / Tab or click fills / Enter runs</text>}
