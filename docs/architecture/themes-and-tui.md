@@ -48,6 +48,12 @@ tool, fetch GitHub metadata implicitly or consume a draft. Left/right arrows
 close/open the sidebar only while navigation has focus; composer arrows retain
 normal cursor editing. Slash commands are the primary discoverable actions.
 Existing send/newline/hold, queue/steer/interrupt/stop and review semantics remain.
+Tab on an inline trigger uses the SDK's `attachmentTriggers` and
+`parseAttachmentTrigger`: `^` local files, `:` sessions, `#` issues or pull
+requests, `&` project files/folders or GitHub files, and `@` persona mentions,
+listed with `sdk.personas.matching`. Tab only shows guidance; it never attaches
+or sends anything. Draft attachment chips show `&` for project files and `^`
+for other sources.
 
 Only the existing settings event gains additional palette values. No existing
 event, ciphertext, retention grant, receipt or user choice is rewritten. The

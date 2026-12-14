@@ -1059,12 +1059,30 @@ test("the actual TUI captures explicit typed files and inspects them without pre
     await setup.mockInput.typeText(`/attach-file ${path}`); setup.mockInput.pressEnter();
     const attachment = await waitFor(() => fixture.session().draft.attachments[0]);
     assert.equal(attachment.kind, "local_file");
-    await frameUntil("@generated-tui-context.txt");
+    await frameUntil("^generated-tui-context.txt");
     await setup.mockInput.typeText(`/attached ${attachment.id}`); setup.mockInput.pressEnter();
     await frameUntil("Generated explicit TUI context.");
     assert.equal(fixture.requests.length, 0);
   } finally { await closeTui(root, setup, client, () => fixture.close()); }
 });
+for (const [typed, selectedType] of [["&generated", "Project file or folder, or GitHub file"], ["@gen", "Persona"]] as const) {
+  test(`the actual TUI routes ${typed[0]} to the ${selectedType} trigger without attaching or sending`, { skip: process.platform !== "darwin", timeout: ciTime(20_000) }, async () => {
+    const fixture = await setupFixture(), client = await new MoguriClient(fixture.service.connection).ready();
+    const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
+    const frameUntil = async (text: string) => {
+      const deadline = Date.now() + ciTime(8000);
+      do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (setup.captureCharFrame().includes(text)) return; } while (Date.now() < deadline);
+      throw new Error(`TUI trigger did not show ${text}:\n${setup.captureCharFrame()}`);
+    };
+    try {
+      flushSync(() => root.render(createElement(TuiApp, { client }))); await frameUntil("Write a prompt");
+      await setup.mockInput.typeText(typed); setup.mockInput.pressTab();
+      await frameUntil(`"selectedType": "${selectedType}"`);
+      assert.equal(fixture.session().draft.attachments.length, 0);
+      assert.equal(fixture.requests.length, 0);
+    } finally { await closeTui(root, setup, client, () => fixture.close()); }
+  });
+}
 test("the actual TUI creates and opens an explicit managed root through shared slash commands", { skip: process.platform !== "darwin", timeout: ciTime(20_000) }, async () => {
   const fixture = await setupFixture(), git = initializeGeneratedRepository(fixture.project), client = await new MoguriClient(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
