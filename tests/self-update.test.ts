@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyCommand, applyUpdate, checkForUpdate, installKind, newerStable, pendingUpdate, readUpdateState, snoozeUpdate, snoozed, tomorrowMorning } from "../apps/cli/src/self-update.ts";
-import { TUI_BUILD, bundledAppRoot, desktopBuild, tuiAbout } from "../apps/cli/src/build-info.ts";
+import { TUI_BUILD, bundledAppRoot, commandBuild, desktopBuild, tuiAbout } from "../apps/cli/src/build-info.ts";
 
 const archive = Buffer.from("generated moguri tui update tarball");
 const digest = createHash("sha512").update(archive).digest("hex");
@@ -37,6 +37,20 @@ test("install kind follows where the package lives, and only newer stable releas
   assert.equal(desktopBuild(null), null);
   assert.match(tuiAbout(), /^Moguri\n  @moguri-dev\/tui\s+source\s+commit unknown\n  @moguri-dev\/sdk .*\n  Protocol \d+$/);
 });
+
+test("the moguri command reports the app's version when the app bundles it, and its own when standalone", () => withCache(async (root) => {
+  assert.equal(commandBuild(null), TUI_BUILD);
+  const commit = "a".repeat(40);
+  await mkdir(join(root, "dist"));
+  await writeFile(join(root, "dist", "build-info.json"), JSON.stringify({ version: "0.40.0", commit }));
+  assert.deepEqual(commandBuild(root), { name: "Moguri desktop", version: "0.40.0", commit });
+  assert.match(tuiAbout(root), /^Moguri\n  Moguri desktop\s+0\.40\.0\s+a{40}\n  @moguri-dev\/tui\s+source\s+commit unknown\n  @moguri-dev\/sdk .*\n  Protocol \d+$/);
+  await rm(join(root, "dist"), { recursive: true });
+  await writeFile(join(root, "package.json"), JSON.stringify({ version: "0.39.0" }));
+  assert.equal(commandBuild(root).version, "0.39.0", "an app without a build stamp still reports its package version");
+  await rm(join(root, "package.json"));
+  assert.equal(commandBuild(root), TUI_BUILD, "an unreadable app falls back to this package");
+}));
 
 test("a standalone npm install downloads the newest stable tarball once, verifies it and waits for a restart", () => withCache(async (cacheDir) => {
   const requests: string[] = [], options = { kind: "npm" as const, currentVersion: "0.32.1", cacheDir, now: () => Date.parse("2030-01-01T10:00:00Z") };

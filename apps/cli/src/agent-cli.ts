@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { DraftEditor, PROTOCOL_VERSION, sessionTitle, type MoguriSdk, type Session, type Snapshot } from "@moguri-dev/sdk";
-import { TUI_BUILD } from "./build-info.ts";
+import { commandBuild } from "./build-info.ts";
 
 /**
  * The agent-operable contract: `moguri agent-context` and `moguri sessions ...` print exactly one JSON document
@@ -180,7 +180,7 @@ function settle(sdk: MoguriSdk, sessionId: string, seconds: number, signal?: Abo
 export function agentContext(sdk: MoguriSdk, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
   const snapshot = snapshotOf(sdk);
   return {
-    schema: schemaId("agent-context"), contract: AGENT_CONTRACT_VERSION, cli: { version: TUI_BUILD.version, protocol: PROTOCOL_VERSION }, host: { platform: process.platform },
+    schema: schemaId("agent-context"), contract: AGENT_CONTRACT_VERSION, cli: { version: commandBuild().version, protocol: PROTOCOL_VERSION }, host: { platform: process.platform },
     profile: { id: snapshot.profileId }, caller: { sessionId: env.MOGURI_SESSION_ID || null },
     projects: snapshot.projects.map((project) => ({ id: project.id, name: project.name, path: project.path, readOnly: project.workspaceFolderId !== undefined })),
     sessions: listed(snapshot, {}), commands: AGENT_COMMANDS, exitCodes: EXIT, schemas: AGENT_SCHEMAS, limits: AGENT_LIMITS,
@@ -313,7 +313,7 @@ export async function agentMcpReply(sdk: MoguriSdk, message: unknown): Promise<R
     case "initialize": {
       const asked = request.params?.protocolVersion;
       return reply({ protocolVersion: typeof asked === "string" && MCP_PROTOCOLS.includes(asked) ? asked : MCP_PROTOCOLS[0], capabilities: { tools: {} },
-        serverInfo: { name: "moguri-sessions", version: TUI_BUILD.version }, instructions: AGENT_LIMITS.join(" ") });
+        serverInfo: { name: "moguri-sessions", version: commandBuild().version }, instructions: AGENT_LIMITS.join(" ") });
     }
     case "ping": return reply({});
     case "tools/list": return reply({ tools: mcpTools });
