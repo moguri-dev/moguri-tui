@@ -32,5 +32,7 @@ export function desktopBuild(root = bundledAppRoot()): BuildInfo | null {
   try { return { name: "Moguri desktop", version: JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version, commit: null }; }
   catch { return null; }
 }
-/** `/about` and `moguri about`: this client first, then the desktop that bundles it, then the SDK and protocol. */
-export const tuiAbout = (): string => aboutText([TUI_BUILD, ...[desktopBuild()].filter((build): build is BuildInfo => build !== null), SDK_BUILD], PROTOCOL_VERSION);
+/** What the `moguri` command reports as its version: the app's when it ships inside Moguri.app, its own when standalone. */
+export const commandBuild = (root = bundledAppRoot()): BuildInfo => desktopBuild(root) ?? TUI_BUILD;
+/** `/about` and `moguri about`: the desktop that bundles this client, if any, then the client, the SDK and the protocol. */
+export const tuiAbout = (root = bundledAppRoot()): string => aboutText([...new Set([commandBuild(root), TUI_BUILD, SDK_BUILD])], PROTOCOL_VERSION);

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { formatBuild } from "@moguri-dev/sdk";
-import { TUI_BUILD, tuiAbout } from "./build-info.ts";
+import { commandBuild, tuiAbout } from "./build-info.ts";
 import { applyUpdate, checkForUpdate, installKind, readUpdateState, snoozeUpdate, type UpdateState } from "./self-update.ts";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
@@ -402,10 +402,10 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
 `);
     return;
   }
-  if (values.version) { console.log(`moguri ${formatBuild(TUI_BUILD)}`); return; }
+  if (values.version) { console.log(`moguri ${formatBuild(commandBuild())}`); return; }
   if (group === "about") { console.log(tuiAbout()); return; }
   if (group === "update") {
-    const kind = installKind(), print = (state: UpdateState) => console.log(JSON.stringify({ install: kind, current: TUI_BUILD.version, ...state }, null, 2));
+    const kind = installKind(), print = (state: UpdateState) => console.log(JSON.stringify({ install: kind, current: commandBuild().version, ...state }, null, 2));
     if (!action || action === "status") { print(await readUpdateState()); return; }
     if (kind === "bundled") throw new Error("This moguri ships inside the Moguri app and updates with it. Open Moguri > Settings > Updates.");
     if (action === "check") { print(await checkForUpdate({ kind }, true)); return; }
