@@ -13,7 +13,7 @@ import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./comm
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
-import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, describeAutomationSchedule } from "@moguri-dev/sdk";
+import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchStatus, watchTitle, watchUrl } from "@moguri-dev/sdk";
 import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
 type MoguriClient = MoguriSdk;
 
@@ -1316,7 +1316,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
         </box> :
         mode === "schedule" && session && editor ? <TuiScheduleDialog sdk={client} editor={editor} initial={scheduleInitial}
           lock={(pending) => { schedulePending.current = pending; }} close={() => setMode("compose")} /> :
-        mode === "automations" ? <TuiScheduledPrompts sdk={client} prompts={snapshot?.scheduledPrompts ?? []} automations={snapshot?.automations ?? []} runs={snapshot?.automationRuns ?? []} run={perform} /> :
+        mode === "automations" ? <TuiScheduledPrompts sdk={client} prompts={snapshot?.scheduledPrompts ?? []} automations={snapshot?.automations ?? []} runs={snapshot?.automationRuns ?? []} snapshot={snapshot} openSession={chooseSession} run={perform} /> :
         mode === "question" && pendingQuestion?.batch ? <TuiQuestionBatch key={pendingQuestion.batch.id} sdk={client} run={perform} close={() => setMode("compose")}
           questions={snapshot!.questions.filter((question) => question.batch?.id === pendingQuestion.batch!.id).sort((a, b) => a.batch!.index - b.batch!.index)} /> :
         mode === "question" ? <box flexDirection="column" flexGrow={1} paddingTop={1}>
@@ -1680,12 +1680,12 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
             {!detailed && (session?.messages.length ?? 0) > 150 && <text fg={colors.muted}>Showing the latest 150 messages. F2 or /details reads the full retained conversation.</text>}
             {session?.messages.slice(detailed ? 0 : -150).map((message) => <TuiMessage key={`${message.id}:${detailed}`} message={message} detailed={detailed}
               activeTurnId={session.turnId} settledToolCalls={settledToolCalls} syntaxStyle={markdownStyle} renderMarkdownNode={renderMarkdownNode}
-              inspect={() => setFollowTranscript(false)} snapshot={snapshot ?? undefined} />)}
+              inspect={() => setFollowTranscript(false)} snapshot={snapshot ?? undefined} hours={clockHours(snapshot?.settings.values)} />)}
             {session && snapshot && Boolean(session.skillLoadSequence) && <TuiSkillLoads sdk={client} session={session} snapshot={snapshot} />}
             {editor && <TuiPendingInput editor={editor} />}
             {snapshot?.scheduledPrompts.filter((prompt) => prompt.sessionId === session?.id && ["scheduled", "blocked"].includes(prompt.status)).map((prompt) =>
               <box key={prompt.id} flexDirection="column" border borderColor={colors.border} padding={1} marginTop={1}>
-                <text fg={colors.muted}>{safe(`[clock] ${prompt.status === "blocked" ? "Paused" : "Scheduled"}, not sent / ${new Date(prompt.dueAt).toLocaleString()}\n${prompt.text}${prompt.diagnostic ? `\n${prompt.diagnostic}` : ""}\nF9 / Automations: Send now or Cancel`)}</text>
+                <text fg={colors.muted}>{safe(`[clock] ${prompt.status === "blocked" ? "Paused" : "Scheduled"}, not sent / ${formatDayTime(prompt.dueAt, { hours: clockHours(snapshot.settings.values) })}\n${prompt.text}${prompt.diagnostic ? `\n${prompt.diagnostic}` : ""}\nF9 / Automations: Send now or Cancel`)}</text>
               </box>)}
             {commandResponses.map((response) => <box key={response.id} id={`tui-command-response-${response.id}`} flexDirection="column" paddingY={1}
               onMouseDown={(event) => { if (event.button !== 0 || modeRef.current !== "compose") return; event.preventDefault(); event.stopPropagation(); void perform(async () => { requireNavigation(); show(response.text); }); }}>
@@ -1794,9 +1794,9 @@ export function sessionDiskLine(status: VirtualDiskStatus | null): { text: strin
   return { text: `Session disk ${progressBar(totalBytes ? Math.round(used / totalBytes * 100) : 0, 8)} ${formatDiskBytes(used)} of ${formatDiskBytes(totalBytes)}, ${formatDiskBytes(freeBytes)} free${paused ? ". Full: work on the disk is paused" : ""}`,
     warning: paused };
 }
-export function TuiMessage({ message, detailed, activeTurnId, settledToolCalls, syntaxStyle, renderMarkdownNode, inspect, snapshot = NO_REGISTRY }: {
+export function TuiMessage({ message, detailed, activeTurnId, settledToolCalls, syntaxStyle, renderMarkdownNode, inspect, snapshot = NO_REGISTRY, hours = "12h" }: {
   message: PublicMessage; detailed: boolean; activeTurnId: string | null; settledToolCalls: ReadonlySet<string>;
-  syntaxStyle: SyntaxStyle; renderMarkdownNode: NonNullable<MarkdownOptions["renderNode"]>; inspect: () => void; snapshot?: Pick<Snapshot, "registry">;
+  syntaxStyle: SyntaxStyle; renderMarkdownNode: NonNullable<MarkdownOptions["renderNode"]>; inspect: () => void; snapshot?: Pick<Snapshot, "registry">; hours?: ClockHours;
 }) {
   const colors = React.useContext(ThemeContext), [expanded, setExpanded] = useState(false);
   const documents = message.attachments?.filter((attachment) => attachment.kind === "document").map((attachment) =>
@@ -1832,7 +1832,7 @@ export function TuiMessage({ message, detailed, activeTurnId, settledToolCalls, 
   const noticeColor = tone === "failed" ? colors.error : ["completed", "stopped", "neutral"].includes(tone) ? colors.foreground : colors.attention;
   return <box flexDirection="column" marginTop={1} paddingLeft={message.role === "user" ? 1 : 0} {...frame} flexShrink={0}>
     <text height={1} fg={message.role === "user" ? colors.accent : message.role === "notice" ? noticeColor : colors.muted}>
-      <strong>{message.role === "user" ? "You" : message.role === "assistant" ? "Moguri" : "Session"}</strong>{safe(outcome)}
+      <strong>{message.role === "user" ? "You" : message.role === "assistant" ? "Moguri" : "Session"}</strong>{safe(`${outcome} / ${formatMessageTime(message.timestamp, { hours })}`)}
     </text>
     {message.role === "assistant" && message.text ? <markdown id={`tui-prose-${message.id}`} width="100%" internalBlockMode="top-level" content={safe(message.text)} syntaxStyle={syntaxStyle} fg={colors.foreground}
       conceal streaming={!message.outcome && activeTurnId === message.turnId} renderNode={renderMarkdownNode}
@@ -1899,34 +1899,46 @@ function TuiScheduleDialog({ sdk, editor, initial, lock, close }: { sdk: MoguriS
         onSelect={(_, option) => { const timing = choices.find((timing) => timing.at === option?.value); if (timing) void act("schedule", false, timing); }} />}
   </box>;
 }
-function TuiScheduledPrompts({ sdk, prompts, automations, runs, run }: { sdk: MoguriSdk; prompts: ScheduledPrompt[]; automations: Automation[]; runs: AutomationRun[]; run: (operation: () => Promise<unknown>) => Promise<void> }) {
+function TuiScheduledPrompts({ sdk, prompts, automations, runs, snapshot, openSession, run }: { sdk: MoguriSdk; prompts: ScheduledPrompt[]; automations: Automation[]; runs: AutomationRun[]; snapshot: Snapshot | null;
+  openSession: (id: string) => Promise<void>; run: (operation: () => Promise<unknown>) => Promise<void> }) {
   const colors = React.useContext(ThemeContext), [busy, setBusy] = useState(false), pending = useRef(false);
   const entries = prompts.filter((prompt) => ["scheduled", "blocked", "queued"].includes(prompt.status));
+  const at = (value: string) => formatDayTime(value, { hours: clockHours(snapshot?.settings.values) });
+  const waits = (snapshot?.watches ?? []).filter(watchActive), chat = (watch: SessionWatch) => {
+    const session = snapshot?.sessions.find((value) => value.id === watch.sessionId);
+    return session ? sessionTitle(session) : "Chat removed";
+  };
   const recurring = automations.map((automation) => {
     const last = runs.find((value) => value.automationId === automation.id);
     return `${automation.name} / ${automation.status === "active" ? "Active" : "Paused"} / ${describeAutomationSchedule(automation.schedule)}` +
-      `${automation.status === "active" && automation.nextAt ? ` / next ${new Date(automation.nextAt).toLocaleString()}` : ""}${last ? ` / last run ${last.status}` : ""}`;
+      `${automation.status === "active" && automation.nextAt ? ` / next ${at(automation.nextAt)}` : ""}${last ? ` / last run ${last.status}` : ""}`;
   });
   const options = [...entries.flatMap((prompt) => [
-    { name: `Send now / ${safe(prompt.text.split("\n")[0]!.slice(0, 60))}`, value: `send:${prompt.id}`, description: `${new Date(prompt.dueAt).toLocaleString()} / ${prompt.status} / ${prompt.id}` },
+    { name: `Send now / ${safe(prompt.text.split("\n")[0]!.slice(0, 60))}`, value: `send:${prompt.id}`, description: `${at(prompt.dueAt)} / ${prompt.status} / ${prompt.id}` },
     { name: `Cancel / ${safe(prompt.text.split("\n")[0]!.slice(0, 60))}`, value: `cancel:${prompt.id}`, description: prompt.diagnostic ?? "Cancel before admission; never stop another turn" },
   ]), ...automations.flatMap((automation) => [
     { name: `Run now / ${safe(automation.name.slice(0, 60))}`, value: `run:${automation.id}`, description: automation.projectId === null ? "Starts a new project-free chat with its captured controls" : "Starts a new chat in its project with its captured controls" },
     { name: `${automation.status === "active" ? "Pause" : "Turn on"} / ${safe(automation.name.slice(0, 60))}`, value: `${automation.status === "active" ? "pause" : "enable"}:${automation.id}`,
       description: automation.status === "active" ? "Stop future runs; an active run continues" : "Run at its scheduled times from now on" },
+  ]), ...waits.flatMap((watch) => [
+    { name: `Open chat / ${safe(chat(watch).slice(0, 40))} / waits for ${safe(watchTitle(watch.target).slice(0, 60))}`, value: `open:${watch.id}`, description: safe(watchUrl(watch) ?? watch.note ?? "Show the chat that is waiting") },
+    { name: `Cancel wait / ${safe(watchTitle(watch.target).slice(0, 60))}`, value: `unwatch:${watch.id}`, description: "The chat is not resumed for it" },
   ])];
   return <box flexDirection="column" flexGrow={1} padding={1}><text fg={colors.accent} height={2}>Automations / Scheduled prompts</text>
     <text fg={colors.muted}>{recurring.length ? safe(`Recurring automations (each run starts a new chat; /automations for runs and details):\n${recurring.join("\n")}`) :
       "No recurring automations. Create them in the desktop app or with moguri automations create WORKFLOW_FILE (--project ID or --no-project)."}</text>
+    {waits.length > 0 && <text fg={colors.muted}>{safe(`Waiting:\n${waits.map((watch) => `${watchTitle(watch.target)} / ${watchStatus(watch)} / ${chat(watch)}${
+      watch.target.kind === "timer" ? ` / due ${at(watch.target.at)}` : watch.deadline ? ` / gives up ${at(watch.deadline)}` : ""}`).join("\n")}`)}</text>}
     <text fg={colors.muted} height={3}>One-time unsent prompts in this profile. Enter sends/cancels the exact input. Your current composer is not consumed.</text>
     {!entries.length && <text fg={colors.muted}>No scheduled prompts. Cmd/Ctrl+Enter in an idle chat opens scheduling.</text>}
     {options.length > 0 &&
       <ThemedSelect focused={!busy} flexGrow={1} options={options} onSelect={(_, option) => {
         if (!option || pending.current) return;
-        const [action, id] = String(option.value).split(":"), prompt = entries.find((entry) => entry.id === id), automation = automations.find((entry) => entry.id === id);
-        if (!prompt && !automation) return;
+        const [action, id] = String(option.value).split(":"), prompt = entries.find((entry) => entry.id === id), automation = automations.find((entry) => entry.id === id), watch = waits.find((entry) => entry.id === id);
+        if (!prompt && !automation && !watch) return;
         pending.current = true; setBusy(true); void run(async () => { try {
           if (prompt) { if (action === "send") await sdk.scheduledPrompts.sendNow(prompt.id, prompt.revision); else await sdk.scheduledPrompts.cancel(prompt.id, prompt.revision); }
+          else if (watch) { if (action === "open") await openSession(watch.sessionId); else await sdk.watches.cancel(watch.id, watch.revision); }
           else if (action === "run") await sdk.automations.runNow(automation!.id, automation!.revision);
           else if (action === "pause") await sdk.automations.pause(automation!.id, automation!.revision);
           else await sdk.automations.enable(automation!.id, automation!.revision);
