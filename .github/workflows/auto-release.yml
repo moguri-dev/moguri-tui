@@ -5,6 +5,8 @@ name: Auto release
 on:
   push:
     branches: [main]
+    # A merge that only changes Markdown ships with the next release.
+    paths-ignore: ["**.md"]
 permissions: {}
 # Releases are serialized and never cancelled, so two quick merges ship two patch releases in order.
 concurrency:
