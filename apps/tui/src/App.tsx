@@ -1531,7 +1531,10 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
           <text fg={colors.muted} height={compact ? 3 : 2}>Pull requests and code-change review for this project. Listing retained links does not contact GitHub or run a model.</text>
           <ThemedSelect focused={!navigationFocus} flexGrow={1}
             options={[
-              { name: "Review current code changes", description: "Read the actual session-bound diff; no write or inference.", value: "diff" },
+              ...(session?.repositories ? [
+                ...session.repositories.map((repository) => ({ name: safe(`Review changes in ${repository.name}`), description: "Read this repository's diff; no write or inference.", value: `/diff ${repository.name}` })),
+                { name: "List this chat's pull requests", description: "One line per repository. /pr open TITLE pushes every changed one and opens its draft.", value: "/pr" },
+              ] : [{ name: "Review current code changes", description: "Read the actual session-bound diff; no write or inference.", value: "/diff" }]),
               { name: "Browse project pull requests", description: session?.projectId && session.controls.env === "Local" ? "Explicit GitHub lookup using this project's configured account." : "Blocked: needs an individual Local project; no fallback.", value: "browse" },
               ...(snapshot?.sessions.filter((value) => value.projectId === session?.projectId && (!value.repositories && (session?.projectId !== null || value.id === session?.id)) && sessionPullRequestUrl(value, snapshot)) ?? []).map((value) => ({
                 name: safe(value.title), description: safe(`${sessionPullRequest(value, snapshot!)?.state ?? "unverified"} / ${sessionPullRequestUrl(value, snapshot!)}`), value: value.id,
@@ -1540,7 +1543,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               if (!option) return;
               void perform(async () => {
                 if (!session) throw new Error("Choose an existing session first.");
-                if (option.value === "diff") { await slashResult(await client.slash(session.id, "/diff", "tui")); return; }
+                if (String(option.value).startsWith("/")) { await slashResult(await client.slash(session.id, String(option.value), "tui")); return; }
                 if (option.value === "browse") { await openGithubItems("pull"); return; }
                 const owner = snapshot?.sessions.find((value) => value.id === option.value);
                 if (!owner || !snapshot) throw new Error("This retained code request is no longer available.");
