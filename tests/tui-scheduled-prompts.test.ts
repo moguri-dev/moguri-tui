@@ -51,9 +51,15 @@ test("native TUI Automations lists a chat's timer with its chat and cancels only
   try {
     flushSync(() => root.render(createElement(TuiApp, { client: sdk }))); await until("Write a prompt");
     terminal.mockInput.pressKey("F9"); await until("Waiting:"); await until("Open chat /"); await until("due ");
+    assert.match(terminal.captureCharFrame(), /Timer \/ Scheduled \/ New session \/ due/);
     terminal.mockInput.pressArrow("down"); terminal.mockInput.pressEnter();
     await waitFor(() => watches().filter((watch) => watch.status === "cancelled").length === 1);
     assert.equal(watches().length, 2); assert.equal(fixture.requests.length, 0);
-    terminal.mockInput.pressArrow("up"); terminal.mockInput.pressEnter(); await until("Write a prompt");
+    // The list ignores keys until the cancellation settles, so press Up until the selection moves.
+    for (const deadline = Date.now() + ciTime(8000); !terminal.captureCharFrame().includes("▶ Open chat /");) {
+      assert.ok(Date.now() < deadline, `The waits list took no keys after the cancellation:\n${terminal.captureCharFrame()}`);
+      terminal.mockInput.pressArrow("up"); await new Promise((resolve) => setTimeout(resolve, 50)); await terminal.flush();
+    }
+    terminal.mockInput.pressEnter(); await until("Write a prompt");
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
 });
