@@ -36,7 +36,7 @@
 - Focused checks use `node --import tsx --test tests/<name>.test.ts`; combine related selectors in one invocation. `npm test` includes the native TUI interaction test (`tests/tui-exit-process.test.ts`) and the TUI milestone combination tests.
 - `npm start -- --project /absolute/path` starts the built TUI, `npm run dev:tui` runs it from sources and `npm run cli -- --help` runs the built CLI.
 - `npm run build` must keep emitting `dist/THIRD_PARTY_NOTICES.md`; MIT covers only Moguri's own code (`docs/third-party.md`).
-- CI runs only for pushes to `main`. Do not trigger it on pull requests or working branches; run required verification locally.
+- CI runs on pushes to every branch. Pull request events, tags and pushes that only change Markdown do not trigger it. Still run required verification locally before pushing.
 - Releases follow `docs/releasing.md`: tag `v<version>` and let `.github/workflows/release.yml` publish to GitHub Packages and create the GitHub release. Publish only to GitHub Packages (`publishConfig.registry`).
 - Never commit tokens or other secrets. The committed `.npmrc` holds only npm settings and the `@moguri-dev` scope mapping.
 - Node emits an experimental FFI warning for OpenTUI. Linux CI checks a portable subset and skips macOS-only agent execution; it is not proof of Linux release readiness.

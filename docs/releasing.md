@@ -20,7 +20,7 @@ including `@moguri-dev/sdk`, install normally beside it.
 
 ## Steps
 
-Every merge to `main` ships a release (the SDK's
+Every merge to `main` that changes more than Markdown ships a release (the SDK's
 [D85](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/architecture/decisions.md#d85-every-merge-ships-a-stable-release)):
 
 1. When the release needs SDK changes, release `@moguri-dev/sdk` first (see
