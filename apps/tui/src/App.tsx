@@ -13,7 +13,7 @@ import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./comm
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
-import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchStatus, watchTitle, watchUrl } from "@moguri-dev/sdk";
+import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
 import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
 type MoguriClient = MoguriSdk;
 
@@ -1930,7 +1930,7 @@ function TuiScheduledPrompts({ sdk, prompts, automations, runs, snapshot, openSe
   return <box flexDirection="column" flexGrow={1} padding={1}><text fg={colors.accent} height={2}>Automations / Scheduled prompts</text>
     <text fg={colors.muted}>{recurring.length ? safe(`Recurring automations (each run starts a new chat; /automations for runs and details):\n${recurring.join("\n")}`) :
       "No recurring automations. Create them in the desktop app or with moguri automations create WORKFLOW_FILE (--project ID or --no-project)."}</text>
-    {waits.length > 0 && <text fg={colors.muted}>{safe(`Waiting:\n${waits.map((watch) => `${watchTitle(watch.target)} / ${watchStatus(watch)} / ${chat(watch)}${
+    {waits.length > 0 && <text fg={colors.muted}>{safe(`Waiting:\n${waits.map((watch) => `${watchTitle(watch.target)} / ${watchState(watch)} / ${chat(watch)}${
       watch.target.kind === "timer" ? ` / due ${at(watch.target.at)}` : watch.deadline ? ` / gives up ${at(watch.deadline)}` : ""}`).join("\n")}`)}</text>}
     <text fg={colors.muted} height={3}>One-time unsent prompts in this profile. Enter sends/cancels the exact input. Your current composer is not consumed.</text>
     {!entries.length && <text fg={colors.muted}>No scheduled prompts. Cmd/Ctrl+Enter in an idle chat opens scheduling.</text>}
