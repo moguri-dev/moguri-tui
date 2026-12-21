@@ -1,6 +1,6 @@
 {
   "name": "@moguri-dev/tui",
-  "version": "0.35.1",
+  "version": "0.35.2",
   "description": "The Moguri terminal UI and the moguri command-line interface.",
   "license": "MIT",
   "type": "module",
