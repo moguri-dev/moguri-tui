@@ -1,7 +1,7 @@
 # Moguri TUI
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
-![Platform: macOS arm64, Linux preview](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Linux%20preview-lightgrey.svg)
+![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey.svg)
 ![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)
 
 `@moguri-dev/tui` is the terminal UI and the `moguri` command-line interface of
@@ -13,8 +13,8 @@ local control-plane service, the runtime and the workers. The
 package and installs the `moguri` command.
 
 > [!NOTE]
-> This is a **beta** for macOS on Apple silicon (Node.js 26). Linux is a
-> preview with known gaps and Windows is not supported; see
+> This is a **beta** for macOS on Apple silicon (Node.js 26). Linux support is
+> in progress and not usable end to end yet, and Windows is not supported; see
 > [platforms](docs/platforms.md). The package is published only to GitHub
 > Packages; nothing is on npmjs yet.
 

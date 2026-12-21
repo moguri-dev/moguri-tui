@@ -3,7 +3,7 @@
 | Platform | Status |
 | --- | --- |
 | macOS on Apple silicon | The qualified platform. The full suite runs here, and the Moguri desktop app bundles this package. |
-| Linux | Preview, not release qualified. The package installs, builds and passes the portable part of the suite, and the terminal UI's open and clipboard actions work. See the known gaps below. |
+| Linux | In progress, not release qualified and not usable end to end yet. The package installs, builds and passes the portable part of the suite, and the terminal UI's open and clipboard actions work, but the local service does not start on its own and Local sessions are gated. See the known gaps below. |
 | Windows | Not supported. `package.json` lists only `darwin` and `linux` in `os`, so npm refuses to install it. |
 
 Linux and Windows support is tracked in

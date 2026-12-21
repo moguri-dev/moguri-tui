@@ -82,7 +82,7 @@ function detached(host: NativeHost, command: string, args: string[], waitMs: num
     });
     child.once("exit", (code, signal) => {
       const exited = () => settle({ status: "exited", code, signal, stderr: stderr() });
-      if (code === 0 || !child.stderr) { exited(); return; }
+      if (code === 0 || !child.stderr || child.stderr.readableEnded) { exited(); return; }
       // A failed helper's last words can still be in the pipe.
       const flush = setTimeout(exited, 100);
       child.stderr.once("end", () => { clearTimeout(flush); exited(); });
@@ -106,9 +106,12 @@ async function xdgOpen(host: NativeHost, target: string): Promise<void> {
   throw new Error(`xdg-open could not open ${target}: ${reason}.${headless(host.env) ? ` ${NO_DISPLAY}.` : ""}`);
 }
 
-const INSTALL_CLIPBOARD_TOOL = "wl-clipboard, xclip or xsel";
+type ClipboardTool = [command: string, args: string[]];
+const WAYLAND_TOOLS: ClipboardTool[] = [["wl-copy", ["--type", "text/plain"]]];
+const X11_TOOLS: ClipboardTool[] = [["xclip", ["-selection", "clipboard"]], ["xsel", ["--clipboard", "--input"]]];
+
 function terminalCopy(host: NativeHost, text: string): string {
-  const advice = `Run Moguri in a desktop session with ${INSTALL_CLIPBOARD_TOOL} installed, or in a terminal that supports OSC 52.`;
+  const advice = "Run Moguri in a desktop session with wl-clipboard, xclip or xsel installed, or in a terminal that supports OSC 52.";
   if (!host.terminalClipboard) throw new Error(`${NO_DISPLAY} and no terminal to copy through. ${advice}`);
   const bytes = Buffer.byteLength(text);
   if (bytes > OSC52_MAX_BYTES) throw new Error(`${NO_DISPLAY}, and this text (${bytes} bytes) is larger than the ${OSC52_MAX_BYTES} bytes a terminal clipboard copy can carry. Nothing was copied.`);
@@ -117,11 +120,8 @@ function terminalCopy(host: NativeHost, text: string): string {
 }
 async function linuxCopy(host: NativeHost, text: string): Promise<string | void> {
   if (headless(host.env)) return terminalCopy(host, text);
-  const tools: Array<[string, string[]]> = [
-    ...(host.env.WAYLAND_DISPLAY ? [["wl-copy", ["--type", "text/plain"]] satisfies [string, string[]]] : []),
-    ...(host.env.DISPLAY ? [["xclip", ["-selection", "clipboard"]], ["xsel", ["--clipboard", "--input"]]] satisfies Array<[string, string[]]> : []),
-  ];
-  for (const [command, args] of tools) {
+  // Under Wayland the X11 tools still reach the clipboard through XWayland when wl-copy is not installed.
+  for (const [command, args] of [...(host.env.WAYLAND_DISPLAY ? WAYLAND_TOOLS : []), ...(host.env.DISPLAY ? X11_TOOLS : [])]) {
     const outcome = await detached(host, command, args, host.clipboardTimeoutMs, text);
     if (outcome.status === "missing") continue;
     if (outcome.status === "running") {
