@@ -200,6 +200,7 @@ type ArchiveReview = {
   /** Sessions in the tree whose work archiving stops; the user always confirms these, whatever the saved preference. */
   running: Pick<Session, "id" | "title">[];
 };
+/** copy may resolve with a notice that replaces "Copied.", for a copy the binding cannot confirm. */
 export interface TuiNativeActions { browser: (url: string) => Promise<void>; file: (path: string) => Promise<void>; copy: (text: string) => Promise<string | void>; saveExport?: (path: string, document: ArtifactExport) => Promise<{ path: string; digest: string }>; openApp?: () => Promise<void> }
 
 export function TuiApp({ client: initialClient, onQuit, initialSessionId, native, restart }: { client: MoguriClient; onQuit?: () => void; initialSessionId?: string; native?: TuiNativeActions;

@@ -949,7 +949,7 @@ test("the actual TUI holds Cmd/Ctrl+Enter prompts and shares read-only, rename, 
   const setup = await createTestRenderer({ width: 100, height: 38, kittyKeyboard: true, exitOnCtrlC: false });
   const root = createRoot(setup.renderer);
   const copied: string[] = [];
-  const native = { copy: async (text: string) => { copied.push(text); }, browser: async () => { throw new Error("No external browser in this generated test."); }, file: async () => { throw new Error("No external app in this generated test."); } };
+  const native = { copy: async (text: string) => { copied.push(text); return copied.length > 1 ? "Generated terminal clipboard notice." : undefined; }, browser: async () => { throw new Error("No external browser in this generated test."); }, file: async () => { throw new Error("No external app in this generated test."); } };
   const frameUntil = async (text: string) => {
     const deadline = Date.now() + ciTime(8000);
     do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (setup.captureCharFrame().includes(text)) return; } while (Date.now() < deadline);
@@ -978,6 +978,11 @@ test("the actual TUI holds Cmd/Ctrl+Enter prompts and shares read-only, rename, 
     await slash(`/copy ${fixture.session().queue[0]!.id}`);
     await waitFor(() => copied.length === 1);
     assert.deepEqual(copied, ["Generated first held prompt"]);
+    await frameUntil("Copied.");
+    // A binding that copied another way, such as through the terminal, says so itself.
+    await slash(`/copy ${fixture.session().queue[1]!.id}`);
+    await frameUntil("Generated terminal clipboard notice.");
+    assert.deepEqual(copied, ["Generated first held prompt", "Generated second held prompt"]);
     await slash("/side");
     const side = await waitFor(() => client.getState().snapshot?.sessions.find((session) => session.kind === "side"));
     // Opening the side chat holds navigation focus until it finishes, so typing earlier would reach the sidebar, not the composer.

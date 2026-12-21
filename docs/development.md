@@ -8,6 +8,7 @@ binding rules.
 
 - macOS on Apple silicon runs the full suite and is the qualified platform.
   Linux runs a portable subset only; it is not release qualification.
+  [Platforms](platforms.md) lists the Linux prerequisites and known gaps.
 - Node.js 26, pinned in [`.node-version`](../.node-version). `package.json`
   requires `>=26.4.0 <27`, and the committed [`.npmrc`](../.npmrc) enforces
   it with `engine-strict`.
@@ -38,8 +39,9 @@ npm run cli -- --help                              # the built CLI
 `npm start` runs `dist/tui.mjs` on the pinned `node` runtime package from the
 dev dependencies, and refuses until you build. `node scripts/launch.mjs service`
 starts the installed SDK's local service the same way. The service keeps state
-in `~/Library/Application Support/Moguri` unless `MOGURI_STATE_DIR` points to
-a private directory; use a separate one for development.
+in `~/Library/Application Support/Moguri` on macOS and `~/.local/state/moguri`
+on Linux, unless `MOGURI_STATE_DIR` points to a private directory; use a
+separate one for development.
 
 The `moguri` launcher ([`bin/moguri.mjs`](../bin/moguri.mjs)) uses the pinned
 `node` runtime package when it is installed beside it, as in the Moguri
@@ -94,6 +96,7 @@ documents every API.
 | `npm run build` | `dist/cli.mjs`, `dist/tui.mjs` and `dist/THIRD_PARTY_NOTICES.md` |
 | `npm test` | Full Node suite, including the native TUI interaction test. Run `npm run build` first: some tests execute the `dist` bundles |
 | `node --import tsx --test tests/<name>.test.ts` | One or more focused suites |
+| `MOGURI_TEST_LINUX_DESKTOP=1 xvfb-run -a node --import tsx --test tests/tui-native-linux.test.ts` | Linux only: the real `xdg-open`, `xclip` and `xsel` on a throwaway X display, and `wl-copy` when `WAYLAND_DISPLAY` points to a compositor. `npm test` skips it, because it replaces the clipboard of the display it runs on |
 | `npm run verify:package` | Packs the package, installs it in a generated consumer and checks the CLI, the TUI, the `moguri desktop` refusal (also in a packaged-app layout, where an Electron in a parent folder must never run) and the remote bridge |
 | `npm audit --audit-level=moderate` | Dependency audit |
 
@@ -105,7 +108,9 @@ for OpenTUI; it is expected.
 
 [`ci.yml`](../.github/workflows/ci.yml) runs on pushes to every branch, on
 macOS and Ubuntu, unless a push only changes Markdown: it installs ripgrep, then runs `npm ci`, the audit,
-typecheck, build, `npm test` and `verify:package`. It reads the public SDK
+typecheck, build, `npm test` and `verify:package`. On Ubuntu it also installs
+`xvfb`, `xclip`, `xsel` and `xdg-utils` and runs the Linux open and clipboard
+helpers for real under `xvfb-run`. It reads the public SDK
 package with the workflow's own `GITHUB_TOKEN`. Shared macOS runners run the
 suite three to four times slower than a developer Mac, so CI sets
 `MOGURI_TEST_TIME_SCALE=4`, which stretches harness deadlines (`waitFor`,

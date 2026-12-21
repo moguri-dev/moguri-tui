@@ -39,7 +39,7 @@
 - CI runs on pushes to every branch. Pull request events, tags and pushes that only change Markdown do not trigger it. Still run required verification locally before pushing.
 - Releases follow `docs/releasing.md`: tag `v<version>` and let `.github/workflows/release.yml` publish to GitHub Packages and create the GitHub release. Publish only to GitHub Packages (`publishConfig.registry`).
 - Never commit tokens or other secrets. The committed `.npmrc` holds only npm settings and the `@moguri-dev` scope mapping.
-- Node emits an experimental FFI warning for OpenTUI. Linux CI checks a portable subset and skips macOS-only agent execution; it is not proof of Linux release readiness.
+- Node emits an experimental FFI warning for OpenTUI. Linux CI checks a portable subset and skips macOS-only agent execution; it is not proof of Linux release readiness. Its Linux job also runs the real open and clipboard helpers under `xvfb-run` (`tests/tui-native-linux.test.ts`, enabled only by `MOGURI_TEST_LINUX_DESKTOP=1`). Platform status and Linux gaps: `docs/platforms.md`.
 - Developer setup, layout and checks: `docs/development.md`. Contributor policy: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `ACCESSIBILITY.md`.
 
 # Issue Tracking

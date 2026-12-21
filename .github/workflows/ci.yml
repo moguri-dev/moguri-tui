@@ -32,10 +32,11 @@ jobs:
           cache: npm
           registry-url: https://npm.pkg.github.com
           scope: "@moguri-dev"
-      # The service's lean file tools, which several client tests reach, run ripgrep.
-      - name: Install ripgrep
+      # The service's lean file tools, which several client tests reach, run ripgrep. Linux also gets a throwaway
+      # X display and the open and clipboard helpers that the TUI's native actions run.
+      - name: Install ripgrep and the Linux desktop helpers
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install ripgrep; else sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep; fi
+          if [ "$RUNNER_OS" = macOS ]; then brew install ripgrep; else sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep xvfb xclip xsel xdg-utils file; fi
           rg --version
       - run: npm ci --no-fund --no-progress
       - run: npm audit --audit-level=moderate
@@ -46,6 +47,13 @@ jobs:
           NODE_OPTIONS: --test-reporter=tap
           # Shared macOS runners run this suite three to four times slower than a developer Mac, so
           # harness deadlines (waitFor and per-test timeouts, never product budgets) stretch 4x (#1).
+          MOGURI_TEST_TIME_SCALE: "4"
+      # npm test skips these: they replace the clipboard of the display they run on.
+      - name: Linux open and clipboard helpers on a throwaway display
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node --import tsx --test tests/tui-native-linux.test.ts
+        env:
+          MOGURI_TEST_LINUX_DESKTOP: "1"
           MOGURI_TEST_TIME_SCALE: "4"
       - run: npm run verify:package
       - if: failure()

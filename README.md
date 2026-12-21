@@ -1,7 +1,7 @@
 # Moguri TUI
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
-![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey.svg)
+![Platform: macOS arm64, Linux preview](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Linux%20preview-lightgrey.svg)
 ![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)
 
 `@moguri-dev/tui` is the terminal UI and the `moguri` command-line interface of
@@ -13,8 +13,10 @@ local control-plane service, the runtime and the workers. The
 package and installs the `moguri` command.
 
 > [!NOTE]
-> This is a **beta** for macOS on Apple silicon (Node.js 26). The package is
-> published only to GitHub Packages; nothing is on npmjs yet.
+> This is a **beta** for macOS on Apple silicon (Node.js 26). Linux is a
+> preview with known gaps and Windows is not supported; see
+> [platforms](docs/platforms.md). The package is published only to GitHub
+> Packages; nothing is on npmjs yet.
 
 ## Install
 
@@ -48,7 +50,9 @@ same sessions. In a new profile, `/profile import SOURCE_ID` (or
 model keys, endpoints, skill sources and repositories; repeating it with the
 review digest and the chosen items copies only those. Sign-ins are never
 copied. While the session disk is on, the status line shows its live usage. `moguri desktop` works only from a Moguri desktop source
-checkout; otherwise open the installed app.
+checkout; otherwise open the installed app. On Linux, opening links and files
+needs `xdg-utils` and copying needs `wl-clipboard`, `xclip` or `xsel`
+([platforms](docs/platforms.md)).
 
 `/about` and `moguri about` print the exact TUI, SDK and protocol versions with
 their commits. Standalone installs (npm, Homebrew) check GitHub releases for a
@@ -67,6 +71,7 @@ that teaches an agent to use them. See [the agent CLI](docs/agent-cli.md).
 
 ## Documentation
 
+- [Supported platforms, Linux prerequisites and known gaps](docs/platforms.md)
 - [Agent-operable CLI, MCP tools and skill](docs/agent-cli.md)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 - [Terminal UI and themes](docs/architecture/themes-and-tui.md) and the

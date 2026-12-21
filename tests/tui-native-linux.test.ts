@@ -90,15 +90,20 @@ test("real wl-copy owns the Wayland clipboard once copy returns", { skip: !wayla
   assert.deepEqual(await defunctChildren(), []);
 });
 
-test("real xdg-open hands a link and a file to their handlers without a shell", { skip: !desktop, timeout: ciTime(30_000) }, async (t) => {
-  const directory = await scratch(t), record = join(directory, "opened.txt"), recorder = join(directory, "recorder.sh");
-  await writeFile(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${JSON.stringify(record)}\n`); await chmod(recorder, 0o755);
-  const applications = join(directory, "data", "applications"), config = join(directory, "config");
-  await mkdir(applications, { recursive: true }); await mkdir(config);
-  await writeFile(join(applications, "moguri-recorder.desktop"), `[Desktop Entry]\nType=Application\nName=Generated recorder\nExec=${recorder} %f\nMimeType=text/plain;\n`);
-  await writeFile(join(config, "mimeapps.list"), "[Default Applications]\ntext/plain=moguri-recorder.desktop\n");
-  const env = { ...process.env, BROWSER: recorder, XDG_DATA_HOME: join(directory, "data"), XDG_CONFIG_HOME: config, XDG_CURRENT_DESKTOP: "", DE: "" };
-  const native = createNativeActions({ env });
+/** A private XDG setup whose only handler for links and text files is the given script, so no installed browser or editor runs. */
+async function onlyHandler(directory: string, script: string): Promise<NodeJS.ProcessEnv> {
+  const handler = join(directory, "handler.sh"), data = join(directory, "data"), config = join(directory, "config");
+  await writeFile(handler, `#!/bin/sh\n${script}\n`); await chmod(handler, 0o755);
+  await mkdir(join(data, "applications"), { recursive: true }); await mkdir(config);
+  await writeFile(join(data, "applications", "moguri-generated.desktop"),
+    `[Desktop Entry]\nType=Application\nName=Generated handler\nExec=${handler} %u\nMimeType=text/plain;x-scheme-handler/https;\n`);
+  await writeFile(join(config, "mimeapps.list"), "[Default Applications]\ntext/plain=moguri-generated.desktop\nx-scheme-handler/https=moguri-generated.desktop\n");
+  return { ...process.env, BROWSER: undefined, XDG_CURRENT_DESKTOP: "", DE: "", XDG_DATA_HOME: data, XDG_DATA_DIRS: data, XDG_CONFIG_HOME: config, XDG_CONFIG_DIRS: config };
+}
+
+test("real xdg-open hands a link and a file to their handlers without a shell", { skip: !x11, timeout: ciTime(30_000) }, async (t) => {
+  const directory = await scratch(t), record = join(directory, "opened.txt");
+  const native = createNativeActions({ env: await onlyHandler(directory, `printf '%s\\n' "$1" >> ${JSON.stringify(record)}`) });
   const url = "https://example.test/generated?touch=$(touch%20owned)&next=;id";
   await native.browser(url);
   const file = join(directory, "generated notes.txt");
@@ -109,12 +114,11 @@ test("real xdg-open hands a link and a file to their handlers without a shell", 
   assert.deepEqual(await defunctChildren(), []);
 });
 
-test("real xdg-open that stays with its browser does not hold up the caller or get stopped", { skip: !desktop, timeout: ciTime(30_000) }, async (t) => {
-  const directory = await scratch(t), marker = join(directory, "started"), browser = join(directory, "browser.sh");
-  await writeFile(browser, `#!/bin/sh\ntouch ${JSON.stringify(marker)}\nexec sleep 600\n`); await chmod(browser, 0o755);
+test("real xdg-open that stays with its browser does not hold up the caller or get stopped", { skip: !x11, timeout: ciTime(30_000) }, async (t) => {
+  const directory = await scratch(t), marker = join(directory, "started");
   const children: ChildProcess[] = [];
   t.after(() => { for (const child of children) if (child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch { /* It already ended. */ } });
-  const native = createNativeActions({ env: { ...process.env, BROWSER: browser, XDG_CURRENT_DESKTOP: "", DE: "" }, launchGraceMs: 500,
+  const native = createNativeActions({ env: await onlyHandler(directory, `touch ${JSON.stringify(marker)}\nexec sleep 600`), launchGraceMs: 500,
     spawn: (command, args, options) => { const child = spawn(command, args, options); children.push(child); return child; } });
   const started = Date.now();
   await native.browser("https://example.test/foreground");
@@ -122,7 +126,7 @@ test("real xdg-open that stays with its browser does not hold up the caller or g
   await waitFor(async () => (await readdir(directory)).includes("started"), 5000);
   const opener = children[0]!;
   assert.equal(opener.exitCode, null, "the foreground opener was stopped");
-  // Its own session: closing the terminal or a terminal browser cannot reach this TUI's terminal.
+  // Its own session: closing the terminal cannot stop it, and a terminal browser cannot take over this TUI's terminal.
   const stat = await readFile(`/proc/${opener.pid}/stat`, "utf8"), fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
   assert.equal(Number(fields[3]), opener.pid, "xdg-open does not lead its own session");
   assert.equal(Number(fields[4]), 0, "xdg-open kept a controlling terminal");

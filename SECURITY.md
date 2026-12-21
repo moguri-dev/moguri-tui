@@ -22,7 +22,7 @@ Email [security@mb-consulting.dev](mailto:security@mb-consulting.dev) with:
 
 - the affected Moguri version (shown under **Settings > General > Private
   GitHub updates** in the desktop app, or the release you downloaded) and your
-  macOS version;
+  operating system version;
 - the affected component, such as the local service, desktop app, TUI, SDK,
   updater, Sandbox or Remote environment;
 - the impact you observed or expect, such as code execution, permission bypass,
