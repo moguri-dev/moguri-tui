@@ -1,28 +1,163 @@
-import { spawn } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
+import type { Readable, Writable } from "node:stream";
 import type { TuiNativeActions } from "./App.tsx";
 import { saveArtifactExport } from "@moguri-dev/sdk/node";
 
-async function invoke(command: string, args: string[], input?: string): Promise<void> {
-  if (process.platform !== "darwin") throw new Error("Default application and clipboard bindings are currently qualified only on macOS.");
-  const child = spawn(command, args, { stdio: ["pipe", "ignore", "pipe"] });
-  let error = "";
-  child.stderr.setEncoding("utf8").on("data", (chunk: string) => { error = (error + chunk).slice(-4096); });
+/** The part of a spawned helper these bindings use. */
+export interface NativeChild {
+  readonly stdin: Writable | null;
+  readonly stderr: (Readable & { unref?: () => unknown }) | null;
+  once(event: "error", listener: (error: Error) => void): this;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
+  kill(signal?: NodeJS.Signals): boolean;
+  unref(): void;
+}
+export interface NativeHost {
+  platform: NodeJS.Platform;
+  env: NodeJS.ProcessEnv;
+  spawn: (command: string, args: string[], options: SpawnOptions) => NativeChild;
+  /** Copies through the terminal itself (OSC 52) and returns false when the terminal refuses. Absent when output is not a terminal. */
+  terminalClipboard?: (text: string) => boolean;
+  /** How long a Linux clipboard tool may take to hand the text over. */
+  clipboardTimeoutMs: number;
+  /** How long xdg-open is watched for an early failure before it counts as launched. */
+  launchGraceMs: number;
+}
+type PlatformActions = Required<Pick<TuiNativeActions, "browser" | "file" | "copy" | "openApp">>;
+
+/** Base64 of this many bytes stays under the 100,000 byte sequence limit that terminals commonly apply to OSC 52. */
+export const OSC52_MAX_BYTES = 74_994;
+
+const stderrTail = (child: NativeChild) => {
+  let text = "";
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { text = (text + chunk).slice(-4096); });
+  return () => text.trim();
+};
+
+async function invoke(host: NativeHost, command: string, args: string[], input?: string): Promise<void> {
+  const child = host.spawn(command, args, { stdio: ["pipe", "ignore", "pipe"] });
+  const error = stderrTail(child);
   await new Promise<void>((resolve, reject) => {
     child.once("error", reject);
-    child.stdin.once("error", reject);
-    child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`${command} failed (${signal ?? code}): ${error.trim() || "the operating system did not acknowledge the action"}`)));
-    child.stdin.end(input);
+    child.stdin!.once("error", reject);
+    child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`${command} failed (${signal ?? code}): ${error() || "the operating system did not acknowledge the action"}`)));
+    child.stdin!.end(input);
   });
 }
-export const nativeActions: TuiNativeActions = {
-  browser: async (url) => {
-    const parsed = new URL(url);
-    if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP(S) browser URLs are supported.");
-    await invoke("open", [parsed.href]);
-  },
-  file: (path) => invoke("open", [path]),
-  copy: (text) => invoke("pbcopy", [], text),
-  saveExport: saveArtifactExport,
+const darwin = (host: NativeHost): PlatformActions => ({
+  browser: (href) => invoke(host, "open", [href]),
+  file: (path) => invoke(host, "open", [path]),
+  copy: (text) => invoke(host, "pbcopy", [], text),
   /** Brings up the Moguri app, which shows its own restart prompt for a downloaded update. */
-  openApp: () => invoke("open", ["-b", "dev.moguri.app"]),
+  openApp: () => invoke(host, "open", ["-b", "dev.moguri.app"]),
+});
+
+type Outcome =
+  | { status: "missing" }
+  | { status: "running"; child: NativeChild }
+  | { status: "exited"; code: number | null; signal: NodeJS.Signals | null; stderr: string };
+
+/**
+ * Runs a Linux desktop helper in its own session, so it cannot read this terminal and its background copy outlives it.
+ * xdg-open can stay in the foreground with the application it starts, and wl-copy, xclip and xsel leave a background
+ * process that owns the selection and inherits stderr. So this waits for the helper's own exit, never for its pipes,
+ * and for at most waitMs.
+ */
+function detached(host: NativeHost, command: string, args: string[], waitMs: number, input?: string): Promise<Outcome> {
+  return new Promise((resolve, reject) => {
+    const child = host.spawn(command, args, { detached: true, env: host.env, stdio: input === undefined ? "ignore" : ["pipe", "ignore", "pipe"] });
+    const stderr = stderrTail(child);
+    let settled = false;
+    const settle = (outcome: Outcome) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      // The background copy may still hold stderr: keep draining it without keeping this process alive.
+      child.stderr?.unref?.();
+      resolve(outcome);
+    };
+    const timer = setTimeout(() => settle({ status: "running", child }), waitMs);
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") { settle({ status: "missing" }); return; }
+      settled = true; clearTimeout(timer); reject(error);
+    });
+    child.once("exit", (code, signal) => {
+      const exited = () => settle({ status: "exited", code, signal, stderr: stderr() });
+      if (code === 0 || !child.stderr) { exited(); return; }
+      // A failed helper's last words can still be in the pipe.
+      const flush = setTimeout(exited, 100);
+      child.stderr.once("end", () => { clearTimeout(flush); exited(); });
+    });
+    // A helper that stops reading reports why through its exit status.
+    child.stdin?.once("error", () => {});
+    child.stdin?.end(input);
+  });
+}
+
+const NO_DISPLAY = "This session has no graphical display (WAYLAND_DISPLAY and DISPLAY are unset)";
+const headless = (env: NodeJS.ProcessEnv) => !env.WAYLAND_DISPLAY && !env.DISPLAY;
+const XDG_OPEN_FAILURES: Record<number, string> = { 1: "it rejected the request", 2: "the file does not exist", 3: "no application is available to open it", 4: "the application that should open it failed" };
+
+async function xdgOpen(host: NativeHost, target: string): Promise<void> {
+  const outcome = await detached(host, "xdg-open", [target], host.launchGraceMs);
+  if (outcome.status === "missing") throw new Error("xdg-open was not found. Install xdg-utils with your package manager to open links and files from Moguri.");
+  if (outcome.status === "running") { outcome.child.unref(); return; }
+  if (outcome.code === 0) return;
+  const reason = outcome.signal ? `it was stopped by ${outcome.signal}` : XDG_OPEN_FAILURES[outcome.code ?? -1] ?? `it exited with status ${outcome.code}`;
+  throw new Error(`xdg-open could not open ${target}: ${reason}.${headless(host.env) ? ` ${NO_DISPLAY}.` : ""}`);
+}
+
+const INSTALL_CLIPBOARD_TOOL = "wl-clipboard, xclip or xsel";
+function terminalCopy(host: NativeHost, text: string): string {
+  const advice = `Run Moguri in a desktop session with ${INSTALL_CLIPBOARD_TOOL} installed, or in a terminal that supports OSC 52.`;
+  if (!host.terminalClipboard) throw new Error(`${NO_DISPLAY} and no terminal to copy through. ${advice}`);
+  const bytes = Buffer.byteLength(text);
+  if (bytes > OSC52_MAX_BYTES) throw new Error(`${NO_DISPLAY}, and this text (${bytes} bytes) is larger than the ${OSC52_MAX_BYTES} bytes a terminal clipboard copy can carry. Nothing was copied.`);
+  if (!host.terminalClipboard(text)) throw new Error(`${NO_DISPLAY} and this terminal does not accept clipboard copies (OSC 52). ${advice}`);
+  return "Sent to your terminal's clipboard (OSC 52). If pasting gives something else, the terminal blocked it.";
+}
+async function linuxCopy(host: NativeHost, text: string): Promise<string | void> {
+  if (headless(host.env)) return terminalCopy(host, text);
+  const tools: Array<[string, string[]]> = [
+    ...(host.env.WAYLAND_DISPLAY ? [["wl-copy", ["--type", "text/plain"]] satisfies [string, string[]]] : []),
+    ...(host.env.DISPLAY ? [["xclip", ["-selection", "clipboard"]], ["xsel", ["--clipboard", "--input"]]] satisfies Array<[string, string[]]> : []),
+  ];
+  for (const [command, args] of tools) {
+    const outcome = await detached(host, command, args, host.clipboardTimeoutMs, text);
+    if (outcome.status === "missing") continue;
+    if (outcome.status === "running") {
+      outcome.child.kill("SIGKILL");
+      throw new Error(`${command} did not finish within ${host.clipboardTimeoutMs / 1000} s, so the copy is not confirmed. It was stopped.`);
+    }
+    if (outcome.code !== 0) throw new Error(`${command} failed (${outcome.signal ?? outcome.code}): ${outcome.stderr || "it did not say why"}`);
+    return;
+  }
+  throw new Error("No clipboard tool was found. Install wl-clipboard (Wayland), or xclip or xsel (X11), with your package manager, then copy again.");
+}
+const linux = (host: NativeHost): PlatformActions => ({
+  browser: (href) => xdgOpen(host, href),
+  // xdg-open reads a leading dash as one of its own options.
+  file: (path) => xdgOpen(host, path.startsWith("-") ? `./${path}` : path),
+  copy: (text) => linuxCopy(host, text),
+  openApp: async () => { throw new Error("The Moguri desktop app is not available on Linux yet."); },
+});
+
+const unsupported = (platform: NodeJS.Platform): PlatformActions => {
+  const refuse = (action: string) => async (): Promise<never> => { throw new Error(`${action} is not supported on ${platform} yet. The Moguri terminal UI supports macOS and Linux.`); };
+  return { browser: refuse("Opening a browser"), file: refuse("Opening a file"), copy: refuse("Copying to the clipboard"), openApp: refuse("Opening the Moguri app") };
 };
+const platforms: Partial<Record<NodeJS.Platform, (host: NativeHost) => PlatformActions>> = { darwin, linux };
+
+/** The default-application, clipboard and desktop-app bindings of the platform this TUI runs on. */
+export function createNativeActions(overrides: Partial<NativeHost> = {}): TuiNativeActions {
+  const host: NativeHost = { platform: process.platform, env: process.env, spawn, clipboardTimeoutMs: 5000, launchGraceMs: 3000, ...overrides };
+  const actions = (platforms[host.platform] ?? (() => unsupported(host.platform)))(host);
+  return {
+    ...actions,
+    browser: async (url) => {
+      const parsed = new URL(url);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP(S) browser URLs are supported.");
+      await actions.browser(parsed.href);
+    },
+    saveExport: saveArtifactExport,
+  };
+}

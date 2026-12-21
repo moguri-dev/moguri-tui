@@ -43,7 +43,7 @@ function desktopCheckout(start: string): { root: string; electron: string } {
     }
     if (dirname(directory) === directory) break;
   }
-  throw new Error("moguri desktop runs only from a Moguri desktop source checkout. Open the installed Moguri app instead.");
+  throw new Error(`moguri desktop runs only from a Moguri desktop source checkout. ${process.platform === "darwin" ? "Open the installed Moguri app instead." : "The Moguri desktop app is not available on this platform yet."}`);
 }
 
 export async function main(argv: string[]): Promise<void> {

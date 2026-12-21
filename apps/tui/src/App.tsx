@@ -200,7 +200,7 @@ type ArchiveReview = {
   /** Sessions in the tree whose work archiving stops; the user always confirms these, whatever the saved preference. */
   running: Pick<Session, "id" | "title">[];
 };
-export interface TuiNativeActions { browser: (url: string) => Promise<void>; file: (path: string) => Promise<void>; copy: (text: string) => Promise<void>; saveExport?: (path: string, document: ArtifactExport) => Promise<{ path: string; digest: string }>; openApp?: () => Promise<void> }
+export interface TuiNativeActions { browser: (url: string) => Promise<void>; file: (path: string) => Promise<void>; copy: (text: string) => Promise<string | void>; saveExport?: (path: string, document: ArtifactExport) => Promise<{ path: string; digest: string }>; openApp?: () => Promise<void> }
 
 export function TuiApp({ client: initialClient, onQuit, initialSessionId, native, restart }: { client: MoguriClient; onQuit?: () => void; initialSessionId?: string; native?: TuiNativeActions;
   /** Called after a clean quit when the user chose to restart into a downloaded standalone update. */ restart?: () => void }) {
@@ -750,7 +750,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (result.kind === "ok") { setNotice(result.message); return; }
     if (result.kind === "text") { show(result.text); return; }
     if (result.kind === "session") { await chooseSession(result.sessionId); if (client.getState().snapshot?.sessions.find((session) => session.id === result.sessionId)?.purpose === "kanban") setMode("issues"); return; }
-    if (result.kind === "copy") { if (!native) throw new Error("Clipboard access is unavailable in this terminal binding."); await native.copy(result.text); setNotice("Copied."); return; }
+    if (result.kind === "copy") { if (!native) throw new Error("Clipboard access is unavailable in this terminal binding."); setNotice(await native.copy(result.text) ?? "Copied."); return; }
     if (result.kind === "artifact-editor") { openArtifactEditor(result.artifact); return; }
     if (result.kind === "export") { if (!native?.saveExport || !result.path) throw new Error("Use /artifact export ID ABSOLUTE_NEW_FILE_PATH with an available native file binding."); const saved = await native.saveExport(result.path, result.document); setNotice(`Export saved to ${saved.path}. Stored copies are unchanged.`); return; }
     if (result.panel === "Plan" && result.planEditor) { planEditor.current = result.planEditor; setSettingsText(JSON.stringify({ text: result.planEditor.text }, null, 2)); setMode("plan-editor"); }
@@ -1468,7 +1468,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             if (option?.value === "hour") void perform(() => snooze(new Date(Date.now() + 60 * 60_000)));
             else if (option?.value === "tomorrow") void perform(() => snooze(tomorrowMorning()));
             else if (option?.value === "restart") void perform(async () => {
-              if (update.bundled) { await native?.openApp?.(); setMode("compose"); setNotice("Finish the update in Moguri: it shows the restart prompt."); return; }
+              if (update.bundled) { if (!native?.openApp) throw new Error("Opening the Moguri app is unavailable in this terminal binding. Open Moguri yourself to finish the update."); await native.openApp(); setMode("compose"); setNotice("Finish the update in Moguri: it shows the restart prompt."); return; }
               await quit(); restart?.();
             });
             else setMode("compose");
