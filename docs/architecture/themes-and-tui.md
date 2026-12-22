@@ -40,6 +40,14 @@ messages, including their full text; unconfirmed and unsuccessful outcomes are
 never hidden as ordinary success. PgUp/PgDn pauses following, while F3 explicitly
 returns to the latest output without changing or sending the draft.
 
+Kupo's decision model (D115) is chosen from F11 in a chat that uses Kupo, or
+from `/settings`; `/kupo decision [MODEL_ID|auto]` does the same as text. The
+picker lists what `sdk.routing.decisionModels()` returns, says why a model
+cannot decide, and shows the SDK's slow local model warning in full while that
+model is highlighted, before Enter saves it for the profile. Under each finished
+Kupo turn the transcript names the deciding model and its measured time, with
+the turn's own warnings.
+
 Navigation uses real OpenTUI mouse hit testing for Current session, Sessions,
 Work items and Code requests. Code requests means existing session-linked pull
 requests and code-change review, not a new inbox. Navigation is read-only:

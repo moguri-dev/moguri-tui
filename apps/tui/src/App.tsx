@@ -13,8 +13,8 @@ import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./comm
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
-import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
-import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
+import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoDecisionModelsResponse, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
+import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type RoutingTurn, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
 type MoguriClient = MoguriSdk;
 
 function terminalColors(appearance: Appearance, mode: ThemeMode) {
@@ -190,7 +190,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "repository-import" | "update";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -393,6 +393,14 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     try { await action(); } catch (error) { setNotice(error instanceof Error ? error.message : "Operation failed. The draft is preserved.", true); }
   };
   const command = (command: Command) => perform(() => client.command(command));
+  const saveKupo = (save: () => Promise<unknown>) => {
+    if (kupoPending.current) return;
+    kupoPending.current = true; setKupoSaving(true);
+    void perform(async () => { try { await save(); } finally { kupoPending.current = false; setKupoSaving(false); } });
+  };
+  const kupoPolicy = snapshot?.settings.values.kupo;
+  const modelName = (id: string) => snapshot?.provider.models.find((model) => model.id === id)?.name ?? id;
+  const kupoDecisions = React.useMemo(() => finishedKupoDecisions(session, snapshot?.routings ?? []), [session, snapshot?.routings]);
   const requireNavigation = () => {
     if (editorModes.includes(modeRef.current) || ["mcp-token", "schedule"].includes(modeRef.current) || kupoPending.current || queuedContinue.current || queuedArchive.current || planSaving.current || switchingProfile.current || githubPending.current) {
       throw new Error("Save or discard this editor and let the owned operation settle before navigating. Your input is preserved.");
@@ -979,7 +987,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (quitting.current) { key.preventDefault(); key.stopPropagation(); return; }
     if (["return", "kpenter"].includes(key.name) && modeRef.current !== mode) { key.preventDefault(); key.stopPropagation(); return; }
     if (switchingProfile.current) { key.preventDefault(); key.stopPropagation(); return; }
-    if (kupoPending.current) { key.preventDefault(); key.stopPropagation(); setNotice("The original Kupo mode selection is still awaiting acknowledgement. Your draft is preserved."); return; }
+    if (kupoPending.current) { key.preventDefault(); key.stopPropagation(); setNotice("The original Kupo selection is still awaiting acknowledgement. Your draft is preserved."); return; }
     if (mode === "schedule") {
       if (key.ctrl && key.name === "c") {
         key.preventDefault(); key.stopPropagation(); setNotice("Save or cancel this scheduled input before leaving the TUI. Your draft is preserved."); return;
@@ -1347,6 +1355,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: "System prompt: view, edit, restore", value: "prompt" },
             { name: "Appearance: shared color palettes", value: "appearance" },
             { name: "Integration order: MCP via Gateway, MCP direct, REST, CLI", value: "tool-preferences" },
+            { name: "Kupo decision model: which model picks the route", value: "kupo-decision" },
             { name: "All shared settings (JSON): dark theme, guardrails, memory, MCP, optional modes", value: "json" },
             { name: "Project settings (JSON): repo, folders, scripts, preview port, instructions and MCP", value: "project" },
             { name: "Pull request automation: effective flags, repository exceptions and this chat's retries", value: "pr-automation" },
@@ -1364,6 +1373,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             switch (option?.value) {
               case "appearance": setMode("themes"); break;
               case "tool-preferences": if (!session) throw new Error("Choose a chat before using /tool-preferences to review or rank this profile's integration methods."); await slashResult(await client.slash(session.id, "/tool-preferences", "tui")); break;
+              case "kupo-decision": if (kupoPolicy?.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. This profile saved another Kupo policy; /kupo status shows it."); setMode("kupo-decision"); break;
               case "prompt": openSettingsEditor(true); break;
               case "json": openSettingsEditor(false); break;
               case "project": await openProjectEditor(); break;
@@ -1478,19 +1488,26 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
           <text fg={colors.muted} height={4}>Balanced uses any qualified model. Savings/Performance class models by published API price or a reviewed profile. Dynamic picks a mode per request. Workflows: Single, Cascade, Critique and Council. Effort follows each task, capped at xhigh; Performance uses High or xhigh, never Max. Context is always the selected model's qualified maximum. No permission or source acceptance is delegated here.</text>
           {kupoOptionError && <text fg={colors.error} height={3}>{safe(kupoOptionError)}</text>}
           {!kupoOptions.length ? <text fg={colors.muted}>Reading shared mode readiness...</text> : <ThemedSelect focused={!kupoSaving} flexGrow={1}
-            options={kupoModes.map((mode) => {
+            options={[...kupoModes.map((mode) => {
               const ready = kupoOptions.find((option) => option.mode === mode.id);
-              return { name: `${session?.controls.kupoMode === mode.id ? "* " : ""}${mode.name}${ready?.available ? "" : " [unavailable]"}`, value: mode.id, description: ready?.reason ?? "Readiness unknown" };
-            })} onSelect={(_, option) => {
+              return { name: `${session?.controls.kupoMode === mode.id ? "* " : ""}${mode.name}${ready?.available ? "" : " [unavailable]"}`, value: mode.id as string, description: ready?.reason ?? "Readiness unknown" };
+            }), ...(kupoPolicy?.workflow === "auto" ? [{ name: safe(`Decision model: ${kupoPolicy.decisionModelId ? modelName(kupoPolicy.decisionModelId) : "Automatic"}`), value: "decision-model",
+              description: "Choose which model picks the route, for every chat of this profile" }] : [])]} onSelect={(_, option) => {
+              if (option?.value === "decision-model") { setMode("kupo-decision"); return; }
               const mode = kupoModes.find((mode) => mode.id === option?.value), ready = kupoOptions.find((entry) => entry.mode === mode?.id);
               if (!mode || !session || kupoPending.current) return;
               if (!ready?.available || session.turnId) { setNotice(session.turnId ? "Stop the owning turn before changing its Kupo mode." : ready?.reason ?? "Mode readiness is unknown.", true); return; }
-              kupoPending.current = true; setKupoSaving(true);
-              void perform(async () => { try { await client.sessions.kupoMode(session.id, mode.id, session.revision); setMode("compose"); }
-                finally { kupoPending.current = false; setKupoSaving(false); } });
+              saveKupo(async () => { await client.sessions.kupoMode(session.id, mode.id, session.revision); setMode("compose"); });
             }} />}
           <text fg={colors.muted} height={3}>Automatic text compaction is opt-in. Finite roles require a qualified selected-Env finishing hold. Real Jev remains unqualified; configured bounded alternatives need their actual readiness. /kupo inspects exact policy; Esc returns without changing it.</text>
         </box> :
+        mode === "kupo-decision" ? <TuiKupoDecisionPicker sdk={client} settingsRevision={snapshot?.settings.revision} busy={kupoSaving} save={(model) => saveKupo(async () => {
+          const settings = client.settings.get();
+          if (settings?.values.kupo.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. Nothing was saved.");
+          await client.routing.configure({ ...settings.values.kupo, decisionModelId: model?.modelId ?? null }, settings.revision);
+          setMode("compose");
+          setNotice(model ? `Kupo now decides with ${model.name}.${model.warning ? ` ${model.warning.message}` : ""}` : "Kupo picks its own decision model again.");
+        })} /> :
         mode === "models" ? <box flexGrow={1} flexDirection="column" paddingTop={1}><text fg={colors.accent}>Select an available model</text>
           {availableModels.length || readinessModels.length ? <ThemedSelect focused flexGrow={1} options={[...availableModels.map((model) => ({ name: model.name, description: model.synthetic ?
             model.environments && !model.environments.includes(session?.controls.env ?? "Local") ? `Unavailable: ${snapshot?.routingDiagnostics?.join(" ") ?? "No eligible model in this environment."}` :
@@ -1649,6 +1666,8 @@ configured bounded decision provider; /decisions status/set/read exposes only
 shared policy and actual evidence, never a fake user answer or new permission.
 SSH/native advice stays inside the original parent, not a Local fallback. Jev is unqualified.
 Kupo is always listed. Select /model kupo to use configured eligible models.
+F11 there, or /settings, chooses the model that makes Kupo's routing decision.
+A local decision model is usually slower: the choice and each finished turn say so.
 /kupo status shows capability categories and policy. Finite automatic caps need
 complete all-role reservations and qualified selected-Env finishing;
 legacy Single and reviewed worktree workflows need explicit reserved
@@ -1682,9 +1701,10 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
             {!session?.messages.length && !session?.skillLoadSequence && <box flexDirection="column" paddingY={1} gap={1}>
               <text fg={colors.accent}><strong>What are we working on?</strong></text><text fg={colors.muted}>{session ? `${session.controls.modelId ? "Write a prompt to begin." : "Choose /models, then write a prompt."}\nTools follow this session's approval rules.` : "/new global starts a chat. /open PATH adds a project.\n/connect starts Copilot login. /help shows commands."}</text></box>}
             {!detailed && (session?.messages.length ?? 0) > 150 && <text fg={colors.muted}>Showing the latest 150 messages. F2 or /details reads the full retained conversation.</text>}
-            {session?.messages.slice(detailed ? 0 : -150).map((message) => <TuiMessage key={`${message.id}:${detailed}`} message={message} detailed={detailed}
+            {session?.messages.slice(detailed ? 0 : -150).map((message) => <React.Fragment key={`${message.id}:${detailed}`}><TuiMessage message={message} detailed={detailed}
               activeTurnId={session.turnId} settledToolCalls={settledToolCalls} syntaxStyle={markdownStyle} renderMarkdownNode={renderMarkdownNode}
-              inspect={() => setFollowTranscript(false)} snapshot={snapshot ?? undefined} hours={clockHours(snapshot?.settings.values)} />)}
+              inspect={() => setFollowTranscript(false)} snapshot={snapshot ?? undefined} hours={clockHours(snapshot?.settings.values)} />
+              {kupoDecisions.has(message.id) && <TuiKupoDecision decision={kupoDecisions.get(message.id)!} modelName={modelName} />}</React.Fragment>)}
             {session && snapshot && Boolean(session.skillLoadSequence) && <TuiSkillLoads sdk={client} session={session} snapshot={snapshot} />}
             {editor && <TuiPendingInput editor={editor} />}
             {snapshot?.scheduledPrompts.filter((prompt) => prompt.sessionId === session?.id && ["scheduled", "blocked"].includes(prompt.status)).map((prompt) =>
@@ -1854,6 +1874,57 @@ export function TuiSkillLoads({ sdk, session, snapshot }: { sdk: MoguriSdk; sess
     {loaded.map((entry) => <text key={entry.id} id={`tui-skill-${entry.id}`} fg={colors.accent}>{safe(`📖 ${entry.label}: ${entry.subject ?? "Original skill"}`)}</text>)}
     {activity.error && <text fg={colors.error}>{safe(activity.error)}</text>}
     {activity.activity?.nextBefore && <text fg={colors.muted}>Earlier original activity remains available through /activity.</text>}
+  </box>;
+}
+/** Each finished turn's routing decision, by the ID of the turn's last message. */
+export function finishedKupoDecisions(session: Pick<Session, "id" | "turnId" | "messages"> | undefined, routings: readonly RoutingTurn[]): Map<string, NonNullable<RoutingTurn["decision"]>> {
+  const decided = new Map(routings.flatMap((routing) => routing.decision && routing.sessionId === session?.id && routing.turnId !== session.turnId ? [[routing.turnId, routing.decision] as const] : []));
+  const last = new Map(session?.messages.map((message) => [message.turnId, message.id]));
+  return new Map([...decided].flatMap(([turnId, decision]) => last.has(turnId) ? [[last.get(turnId)!, decision] as const] : []));
+}
+export const decisionTime = (ms: number) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+function TuiKupoDecision({ decision, modelName }: { decision: NonNullable<RoutingTurn["decision"]>; modelName: (id: string) => string }) {
+  const colors = React.useContext(ThemeContext);
+  return <box flexDirection="column" marginTop={1} flexShrink={0}>
+    <text fg={colors.muted}>{safe(`Kupo decided with ${modelName(decision.modelId)} (${decision.location}) in ${decisionTime(decision.latencyMs)}`)}</text>
+    {decision.warnings.map((warning) => <text key={warning.code} fg={colors.attention}>{safe(`[!] ${warning.message}`)}</text>)}
+  </box>;
+}
+type DecisionModelChoice = KupoDecisionModelsResponse["models"][number];
+/** Which model makes Kupo's routing decision. The highlighted choice's warning is read in full before Enter saves it. */
+function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, save }: { sdk: MoguriSdk; settingsRevision: number | undefined; busy: boolean; save: (model: DecisionModelChoice | null) => void }) {
+  const colors = React.useContext(ThemeContext);
+  const [choices, setChoices] = useState<KupoDecisionModelsResponse | null>(null), [error, setError] = useState(""), [highlighted, setHighlighted] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setError("");
+    sdk.routing.decisionModels().then((value) => { if (active) { setChoices(value); setHighlighted(value.selectedModelId); } },
+      (error: unknown) => { if (active) setError(error instanceof Error ? error.message : "The decision models could not be read. Nothing was changed."); });
+    return () => { active = false; };
+  }, [sdk, settingsRevision]);
+  const models = choices?.models ?? [], selectedId = choices?.selectedModelId ?? null, choice = models.find((model) => model.modelId === highlighted);
+  const missing = choices && selectedId !== null && !models.some((model) => model.modelId === selectedId);
+  const mark = (id: string | null) => selectedId === id ? "* " : "";
+  return <box flexDirection="column" flexGrow={1} padding={1}>
+    <text fg={colors.accent} height={1} flexShrink={0}>Kupo decision model</text>
+    <text fg={colors.muted} flexShrink={0}>This model only picks how Kupo answers, in every chat of this profile. It does not answer itself unless it is also in Kupo's pool.</text>
+    {error && <text fg={colors.error} flexShrink={0}>{safe(error)}</text>}
+    {missing && <text fg={colors.attention} flexShrink={0}>{safe(`The saved decision model ${selectedId} is not in this profile right now. Kupo stops rather than replace it; choose another one or Automatic.`)}</text>}
+    {!choices ? !error && <text fg={colors.muted}>Reading this profile's models...</text> : <ThemedSelect id="tui-kupo-decision-models" focused={!busy} flexGrow={1}
+      selectedIndex={Math.max(0, models.findIndex((model) => model.modelId === selectedId) + 1)}
+      options={[{ name: `${mark(null)}Automatic`, value: "", description: "Kupo picks a decision model from its own pool" }, ...models.map((model) => ({
+        name: safe(`${mark(model.modelId)}${model.name}${model.environments.length ? "" : " [unavailable]"}`), value: model.modelId,
+        description: safe(model.environments.length ? `${model.location === "local" ? "Local, usually slower" : "Hosted"} / ready in ${model.environments.map(envLabel).join(", ")}` : model.reason ?? "This model cannot decide for Kupo."),
+      }))]}
+      onChange={(_, option) => setHighlighted(option?.value ? String(option.value) : null)}
+      onSelect={(_, option) => {
+        const model = models.find((model) => model.modelId === option?.value);
+        if (!option || option.value && !model) return;
+        if (model && !model.environments.length) { setError(model.reason ?? "This model cannot decide for Kupo. Nothing was saved."); return; }
+        save(model ?? null);
+      }} />}
+    {choice?.warning && <text id="tui-kupo-decision-warning" fg={colors.attention} flexShrink={0}>{safe(`[!] ${choice.warning.message}`)}</text>}
+    <text fg={colors.muted} height={1} flexShrink={0}>Enter saves for this profile. Esc returns without changing it.</text>
   </box>;
 }
 function TuiScheduleDialog({ sdk, editor, initial, lock, close }: { sdk: MoguriSdk; editor: DraftEditor; initial: "ask" | "schedule"; lock: (pending: boolean) => void; close: () => void }) {
