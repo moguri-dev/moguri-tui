@@ -195,10 +195,38 @@ test("Linux without a display fails clearly when the terminal cannot take the co
   assert.match(await large.actions.copy("é".repeat(OSC52_MAX_BYTES / 2)) ?? "", /OSC 52/);
 });
 
-test("Linux says the desktop app is not available instead of launching anything", async () => {
-  const { actions, children } = linux({ DISPLAY: ":0" }, {});
-  await assert.rejects(actions.openApp!(), { message: "The Moguri desktop app is not available on Linux yet." });
-  assert.equal(children.length, 0);
+test("Linux opens the installed desktop app in its own session and leaves it running", async () => {
+  const running = linux({ DISPLAY: ":0" }, { "moguri-desktop": { hang: true } });
+  await running.actions.openApp!();
+  assert.deepEqual(running.calls(), [["moguri-desktop"]]);
+  assert.equal(running.children[0]!.options.stdio, "ignore");
+  assert.equal(running.children[0]!.options.detached, true);
+  assert.equal(running.children[0]!.unrefs, 1);
+  assert.deepEqual(running.children[0]!.kills, []);
+  // A second launch shows the window of the app that already runs, then exits.
+  const shown = linux({ WAYLAND_DISPLAY: "wayland-0" }, { "moguri-desktop": { exit: 0 } });
+  await shown.actions.openApp!();
+  assert.deepEqual(shown.calls(), [["moguri-desktop"]]);
+});
+
+test("Linux opens the AppImage this terminal UI runs from, never another program's AppImage", async () => {
+  const image = "/home/generated/Moguri.AppImage", env = { DISPLAY: ":0", APPIMAGE: image, APPDIR: "/tmp/.mount_Moguri1" };
+  const inside = linux(env, { [image]: { hang: true } }, { location: "/tmp/.mount_Moguri1/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/tui.mjs" });
+  await inside.actions.openApp!();
+  assert.deepEqual(inside.calls(), [[image]]);
+  const terminal = linux(env, { "moguri-desktop": { exit: 0 } }, { location: "/usr/lib/node_modules/@moguri-dev/tui/dist/tui.mjs" });
+  await terminal.actions.openApp!();
+  assert.deepEqual(terminal.calls(), [["moguri-desktop"]]);
+});
+
+test("Linux says how to get the desktop app when it is not installed, and why it did not open", async () => {
+  const missing = linux({ DISPLAY: ":0" }, { "moguri-desktop": { missing: true } });
+  await assert.rejects(missing.actions.openApp!(), { message: "The Moguri desktop app is not installed: moguri-desktop was not found. Install the .deb from https://github.com/moguri-dev/moguri/releases, or open your Moguri AppImage yourself." });
+  const headless = linux({}, { "moguri-desktop": { exit: 1 } });
+  await assert.rejects(headless.actions.openApp!(),
+    { message: "The Moguri desktop app did not open: moguri-desktop exited with status 1. This session has no graphical display (WAYLAND_DISPLAY and DISPLAY are unset)." });
+  const failed = linux({ DISPLAY: ":0" }, { "moguri-desktop": { exit: 1 } });
+  await assert.rejects(failed.actions.openApp!(), { message: "The Moguri desktop app did not open: moguri-desktop exited with status 1. Run it in a terminal to see why." });
 });
 
 test("other platforms refuse every native action without running a helper", async () => {

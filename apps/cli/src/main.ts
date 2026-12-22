@@ -43,7 +43,7 @@ function desktopCheckout(start: string): { root: string; electron: string } {
     }
     if (dirname(directory) === directory) break;
   }
-  throw new Error(`moguri desktop runs only from a Moguri desktop source checkout. ${process.platform === "darwin" ? "Open the installed Moguri app instead." : "The Moguri desktop app is not available on this platform yet."}`);
+  throw new Error(`moguri desktop runs only from a Moguri desktop source checkout. ${process.platform === "darwin" ? "Open the installed Moguri app instead." : process.platform === "linux" ? "Start the installed app with moguri-desktop, or open your Moguri AppImage, instead." : "The Moguri desktop app is not available on this platform yet."}`);
 }
 
 export async function main(argv: string[]): Promise<void> {
@@ -407,7 +407,8 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
   if (group === "update") {
     const kind = installKind(), print = (state: UpdateState) => console.log(JSON.stringify({ install: kind, current: commandBuild().version, ...state }, null, 2));
     if (!action || action === "status") { print(await readUpdateState()); return; }
-    if (kind === "bundled") throw new Error("This moguri ships inside the Moguri app and updates with it. Open Moguri > Settings > Updates.");
+    if (kind === "bundled") throw new Error(process.platform === "linux" ? "This moguri ships inside the Moguri app, which does not update itself on Linux. Moguri > Settings > General says how to install a newer package."
+      : "This moguri ships inside the Moguri app and updates with it. Open Moguri > Settings > Updates.");
     if (action === "check") { print(await checkForUpdate({ kind }, true)); return; }
     if (action === "apply") { console.log(`Installed ${await applyUpdate({ kind })}. Restart any running moguri tui to use it.`); return; }
     if (action === "snooze") {

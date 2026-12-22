@@ -27,6 +27,8 @@ const withCache = async (run: (cacheDir: string) => Promise<void>) => {
 
 test("install kind follows where the package lives, and only newer stable releases are offered", () => {
   assert.equal(installKind("/Applications/Moguri.app/Contents/Resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "bundled");
+  assert.equal(installKind("/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "bundled");
+  assert.equal(installKind("/tmp/.mount_Moguri1/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/tui.mjs", "0.32.1"), "bundled");
   assert.equal(installKind("/opt/homebrew/Cellar/moguri-tui/0.32.1/libexec/lib/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "homebrew");
   assert.equal(installKind("/usr/local/lib/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "npm");
   assert.equal(installKind("/work/moguri-tui/apps/cli/src/self-update.ts", "source"), "source");

@@ -3,7 +3,7 @@
 | Platform | Status |
 | --- | --- |
 | macOS on Apple silicon | The qualified platform. The full suite runs here, and the Moguri desktop app bundles this package. |
-| Linux | In progress, not release qualified and not usable end to end yet. The package installs, builds and passes the portable part of the suite, and the terminal UI's open and clipboard actions work, but the local service does not start on its own and Local sessions are gated. See the known gaps below. |
+| Linux on x64 and arm64 | Works: Local and Remote sessions, terminals, restart recovery, and the terminal UI's open, clipboard and desktop-app actions. It needs a Secret Service keyring and lacks some macOS features; see [limits](#limits). |
 | Windows | Not supported. `package.json` lists only `darwin` and `linux` in `os`, so npm refuses to install it. |
 
 Linux and Windows support is tracked in
@@ -14,8 +14,12 @@ Linux and Windows support is tracked in
 ### Prerequisites
 
 - Node.js 26 (`>=26.4.0 <27`) and `rg` (ripgrep) on `PATH`.
-- A D-Bus session bus with a Secret Service keyring (GNOME Keyring, KWallet or
-  KeePassXC). The local service keeps credentials there.
+- A D-Bus session bus with an unlocked Secret Service keyring (GNOME Keyring,
+  KWallet or KeePassXC). The local service keeps its data key and every
+  credential there, has no plain-text fallback, and does not start without it:
+  `moguri tui` then stops with the reason. On a headless machine, in a container
+  or over SSH, start and unlock one first
+  ([how](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/platform-support.md#the-keyring-is-required)).
 - `xdg-utils`, for opening links and files with `xdg-open`.
 - A clipboard tool: `wl-clipboard` on Wayland, `xclip` or `xsel` on X11.
 
@@ -36,6 +40,19 @@ waiting after 3 seconds and leaves it running.
 When it fails, the notice says why: `xdg-open` is not installed, the file does
 not exist, no application is available, or the session has no graphical
 display (`WAYLAND_DISPLAY` and `DISPLAY` are unset).
+
+### Opening the desktop app
+
+The Moguri desktop app for Linux comes as a `.deb` and an AppImage
+([installing it](https://github.com/moguri-dev/moguri/blob/main/docs/installation.md#linux)).
+The terminal UI starts `moguri-desktop`, the command the `.deb` installs. When
+the terminal UI itself runs from the AppImage with its `moguri tui` arguments,
+it starts that same AppImage. An app that already runs shows its window.
+Without `moguri-desktop` on `PATH` the notice says the app is not installed and
+where to get it; an app that exits early is reported with its exit status.
+
+A `moguri` inside either package is updated by installing the newer package. It
+never offers the npm update that a standalone install gets.
 
 ### Clipboard
 
@@ -60,27 +77,26 @@ multiplexers and some terminals drop the request without an answer. The notice
 then says the copy went through the terminal instead of "Copied.", and a
 terminal that reports no OSC 52 support gets an error instead.
 
-### Known gaps
+### Limits
 
-Checked with `@moguri-dev/sdk` 0.35.1 in a Debian 12 arm64 container and on the
-Ubuntu CI runner. No GNOME, KDE or other full desktop session has been tested.
+The SDK's [platform support](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/platform-support.md)
+page is the full list and says what each row was checked against.
 
-- **Local service startup.** The SDK starts the local service with a minimal
-  environment that leaves out `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`.
-  The service then cannot reach the keyring and exits, and `moguri tui` reports
-  `Moguri service exited with code 1 before becoming ready` with the path of
-  `service.log`. A service started from a shell that has the session
-  environment works, and the TUI connects to it. This needs a fix in
-  moguri-sdk.
-- **Local sessions.** The SDK reports the Local environment as not ready on
-  Linux. Sending a prompt shows its reason, `Local supervision is validated on
-  macOS only in this checkpoint.`, and keeps the draft.
-- **macOS-only SDK features.** Sandbox, virtual disks, keep awake, Stainless and
-  the desktop app's updates run on macOS only.
-- **Desktop app.** There is no Linux desktop app. The action that opens it
-  says so, and `moguri desktop` runs only from a desktop source checkout.
-- **Tests.** Most terminal UI interaction suites still skip on Linux, because
-  they run Local sessions. CI runs the open and clipboard helpers for real on
-  an X display (`xclip`, `xsel`, `xdg-open`); `wl-copy` is checked by hand
-  under a headless Wayland compositor. See
+- **Not available:** the Sandbox environment, virtual disks, Stainless and the
+  desktop app's own updates. Each one shows its reason, and a Sandbox chat never
+  runs as Local.
+- **Not qualified:** local dictation and transcription, and automation of
+  Electron apps.
+- **Keep awake** holds an idle lock through `systemd-inhibit`. A desktop with
+  its own idle timer, or a closed lid, can still suspend.
+- **Model readiness** looks for Ollama, llama.cpp and DS4 in macOS install
+  locations only.
+- **One user per host:** scratch folders in `/tmp/moguri` belong to the first
+  user whose service creates them.
+- **Not verified:** a real GNOME or KDE login, and distributions other than
+  Debian 12 and Ubuntu.
+- **Tests:** most terminal UI interaction suites still skip on Linux. CI runs
+  the open and clipboard helpers for real on an X display (`xclip`, `xsel`,
+  `xdg-open`); `wl-copy` is checked by hand under a headless Wayland compositor,
+  and starting the desktop app is covered with generated commands only. See
   [development](development.md#checks).

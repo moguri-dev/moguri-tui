@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { TUI_BUILD, bundledAppRoot } from "./build-info.ts";
 
 /**
- * Standalone TUI updates (D85). A TUI inside Moguri.app updates with the app; a standalone install checks the public
+ * Standalone TUI updates (D85). A TUI inside the desktop app updates with the app; a standalone install checks the public
  * moguri-tui GitHub releases, downloads the newer stable tarball (npm) or prefetches the formula (Homebrew) in the
  * background, and applies it only when the user restarts. Snoozing hides the prompt for that version until a time.
  */
@@ -24,8 +24,10 @@ export interface UpdaterOptions {
   fetch?: typeof fetch; run?: (command: string, args: string[]) => Promise<string>;
 }
 
+/** The Linux desktop packages keep the app under resources/app. npm must never update the copy inside them. */
+const LINUX_PACKAGE = "/resources/app/node_modules/@moguri-dev/tui/";
 export function installKind(location = fileURLToPath(import.meta.url), version = TUI_BUILD.version): InstallKind {
-  if (bundledAppRoot(location)) return "bundled";
+  if (bundledAppRoot(location) || location.includes(LINUX_PACKAGE)) return "bundled";
   if (version === "source") return "source";
   return /\/Cellar\/moguri-tui\//.test(location) ? "homebrew" : "npm";
 }

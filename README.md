@@ -1,7 +1,7 @@
 # Moguri TUI
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
-![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey.svg)
+![Platform: macOS arm64, Linux](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Linux-lightgrey.svg)
 ![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)
 
 `@moguri-dev/tui` is the terminal UI and the `moguri` command-line interface of
@@ -13,10 +13,11 @@ local control-plane service, the runtime and the workers. The
 package and installs the `moguri` command.
 
 > [!NOTE]
-> This is a **beta** for macOS on Apple silicon (Node.js 26). Linux support is
-> in progress and not usable end to end yet, and Windows is not supported; see
-> [platforms](docs/platforms.md). The package is published only to GitHub
-> Packages; nothing is on npmjs yet.
+> This is a **beta** for macOS on Apple silicon and for Linux on x64 and arm64
+> (Node.js 26). Linux needs a Secret Service keyring and has no Sandbox
+> environment, virtual disks, Stainless or in-app updates; Windows is not
+> supported. See [platforms](docs/platforms.md). The package is published only
+> to GitHub Packages; nothing is on npmjs yet.
 
 ## Install
 
@@ -71,7 +72,7 @@ that teaches an agent to use them. See [the agent CLI](docs/agent-cli.md).
 
 ## Documentation
 
-- [Supported platforms, Linux prerequisites and known gaps](docs/platforms.md)
+- [Supported platforms, Linux prerequisites and limits](docs/platforms.md)
 - [Agent-operable CLI, MCP tools and skill](docs/agent-cli.md)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 - [Terminal UI and themes](docs/architecture/themes-and-tui.md) and the

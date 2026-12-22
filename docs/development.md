@@ -8,7 +8,7 @@ binding rules.
 
 - macOS on Apple silicon runs the full suite and is the qualified platform.
   Linux runs a portable subset only; it is not release qualification.
-  [Platforms](platforms.md) lists the Linux prerequisites and known gaps.
+  [Platforms](platforms.md) lists the Linux prerequisites and limits.
 - Node.js 26, pinned in [`.node-version`](../.node-version). `package.json`
   requires `>=26.4.0 <27`, and the committed [`.npmrc`](../.npmrc) enforces
   it with `engine-strict`.

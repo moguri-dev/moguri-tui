@@ -1,5 +1,7 @@
 import { spawn, type SpawnOptions } from "node:child_process";
+import { sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import type { TuiNativeActions } from "./App.tsx";
 import { saveArtifactExport } from "@moguri-dev/sdk/node";
 
@@ -15,12 +17,14 @@ export interface NativeChild {
 export interface NativeHost {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
+  /** Where this program's own file is, which tells whether it runs from the Moguri AppImage. */
+  location: string;
   spawn: (command: string, args: string[], options: SpawnOptions) => NativeChild;
   /** Copies through the terminal itself (OSC 52) and returns false when the terminal refuses. Absent when output is not a terminal. */
   terminalClipboard?: (text: string) => boolean;
   /** How long a Linux clipboard tool may take to hand the text over. */
   clipboardTimeoutMs: number;
-  /** How long xdg-open is watched for an early failure before it counts as launched. */
+  /** How long xdg-open or the desktop app is watched for an early failure before it counts as launched. */
   launchGraceMs: number;
 }
 type PlatformActions = Required<Pick<TuiNativeActions, "browser" | "file" | "copy" | "openApp">>;
@@ -133,12 +137,25 @@ async function linuxCopy(host: NativeHost, text: string): Promise<string | void>
   }
   throw new Error("No clipboard tool was found. Install wl-clipboard (Wayland), or xclip or xsel (X11), with your package manager, then copy again.");
 }
+
+/** The .deb puts moguri-desktop on PATH. An AppImage installs nothing, so it is found only when this program runs from it. */
+function desktopCommand({ env, location }: NativeHost): string {
+  return env.APPIMAGE && env.APPDIR && location.startsWith(env.APPDIR + sep) ? env.APPIMAGE : "moguri-desktop";
+}
+async function openLinuxApp(host: NativeHost): Promise<void> {
+  const command = desktopCommand(host), outcome = await detached(host, command, [], host.launchGraceMs);
+  if (outcome.status === "missing") throw new Error(`The Moguri desktop app is not installed: ${command} was not found. Install the .deb from https://github.com/moguri-dev/moguri/releases, or open your Moguri AppImage yourself.`);
+  if (outcome.status === "running") { outcome.child.unref(); return; }
+  if (outcome.code === 0) return;
+  throw new Error(`The Moguri desktop app did not open: ${command} ${outcome.signal ? `was stopped by ${outcome.signal}` : `exited with status ${outcome.code}`}. ${headless(host.env) ? `${NO_DISPLAY}.` : "Run it in a terminal to see why."}`);
+}
+
 const linux = (host: NativeHost): PlatformActions => ({
   browser: (href) => xdgOpen(host, href),
   // xdg-open reads a leading dash as one of its own options.
   file: (path) => xdgOpen(host, path.startsWith("-") ? `./${path}` : path),
   copy: (text) => linuxCopy(host, text),
-  openApp: async () => { throw new Error("The Moguri desktop app is not available on Linux yet."); },
+  openApp: () => openLinuxApp(host),
 });
 
 const unsupported = (platform: NodeJS.Platform): PlatformActions => {
@@ -149,7 +166,7 @@ const platforms: Partial<Record<NodeJS.Platform, (host: NativeHost) => PlatformA
 
 /** The default-application, clipboard and desktop-app bindings of the platform this TUI runs on. */
 export function createNativeActions(overrides: Partial<NativeHost> = {}): TuiNativeActions {
-  const host: NativeHost = { platform: process.platform, env: process.env, spawn, clipboardTimeoutMs: 5000, launchGraceMs: 3000, ...overrides };
+  const host: NativeHost = { platform: process.platform, env: process.env, location: fileURLToPath(import.meta.url), spawn, clipboardTimeoutMs: 5000, launchGraceMs: 3000, ...overrides };
   const actions = (platforms[host.platform] ?? (() => unsupported(host.platform)))(host);
   return {
     ...actions,
