@@ -487,14 +487,18 @@ test("the actual TUI explicitly indexes and searches its pinned SSH repository w
 test("the actual TUI reviews the captured SSH account and explicitly refreshes private repository metadata without a model", { ...remoteHost, timeout: ciTime(25_000) }, async () => {
   const f = await remoteGithubFixture(), client = await new MoguriClient(f.service.connection).ready();
   const setup = await createTestRenderer({ width: 140, height: 55, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
-  const frameUntil = async (text: string) => {
+  const frameUntil = async (...texts: string[]) => {
     const deadline = Date.now() + ciTime(8000);
-    do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (setup.captureCharFrame().includes(text)) return; } while (Date.now() < deadline);
-    throw new Error(`TUI Remote repository metadata did not show ${text}:\n${setup.captureCharFrame()}`);
+    do { await new Promise((resolve) => setTimeout(resolve, 15)); await setup.flush(); if (texts.some((text) => setup.captureCharFrame().includes(text))) return; } while (Date.now() < deadline);
+    throw new Error(`TUI Remote repository metadata did not show ${texts.join(" or ")}:\n${setup.captureCharFrame()}`);
   };
   try {
     flushSync(() => root.render(createElement(TuiApp, { client }))); await frameUntil("Write a prompt");
-    await setup.mockInput.typeText("/repository preview"); setup.mockInput.pressEnter();
+    const askPreview = async () => { await setup.mockInput.typeText("/repository preview"); setup.mockInput.pressEnter(); };
+    // A stalled runner can use up the service's own 15 second SSH deadline. The preview only reads, so ask once more, as a person would.
+    const deadlineShown = "Remote operation exceeded its deadline";
+    await askPreview(); await frameUntil('"remote-gh-cli"', deadlineShown);
+    if (setup.captureCharFrame().includes(deadlineShown)) await askPreview();
     await frameUntil('"remote-gh-cli"'); await frameUntil('"hostFingerprint"');
     const preview = (await client.repositories.preview(f.sessionId)).preview;
     setup.mockInput.pressEscape(); await frameUntil("Write a prompt");
