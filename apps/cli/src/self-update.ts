@@ -5,10 +5,11 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { ManualUpdate } from "@moguri-dev/sdk";
 import { TUI_BUILD, bundledAppRoot } from "./build-info.ts";
 
 /**
- * Standalone TUI updates (D85). A TUI inside Moguri.app updates with the app; a standalone install checks the public
+ * Standalone TUI updates (D85). A TUI inside the desktop app updates with the app; a standalone install checks the public
  * moguri-tui GitHub releases, downloads the newer stable tarball (npm) or prefetches the formula (Homebrew) in the
  * background, and applies it only when the user restarts. Snoozing hides the prompt for that version until a time.
  */
@@ -21,16 +22,19 @@ export interface ReadyUpdate { version: string; archive: string | null; sha512: 
 export interface UpdateState { checkedAt: string | null; ready: ReadyUpdate | null; snoozedVersion: string | null; snoozedUntil: string | null; diagnostic: string | null }
 export interface UpdaterOptions {
   kind?: InstallKind; currentVersion?: string; cacheDir?: string; now?: () => number;
-  fetch?: typeof fetch; run?: (command: string, args: string[]) => Promise<string>;
+  platform?: NodeJS.Platform; fetch?: typeof fetch; run?: (command: string, args: string[]) => Promise<string>;
 }
 
+/** npm must never update the copy inside the desktop app. */
 export function installKind(location = fileURLToPath(import.meta.url), version = TUI_BUILD.version): InstallKind {
   if (bundledAppRoot(location)) return "bundled";
   if (version === "source") return "source";
   return /\/Cellar\/moguri-tui\//.test(location) ? "homebrew" : "npm";
 }
 export const updateCacheDir = (): string => process.env.MOGURI_TUI_UPDATE_DIR ??
-  (process.platform === "darwin" ? join(homedir(), "Library", "Caches", "Moguri", "tui-updates") : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "moguri", "tui-updates"));
+  (process.platform === "darwin" ? join(homedir(), "Library", "Caches", "Moguri", "tui-updates") :
+    // Beside the service's own private folder in %LOCALAPPDATA%, never inside it.
+    process.platform === "win32" ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "Moguri Updates", "tui") : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "moguri", "tui-updates"));
 
 const STABLE = /^v?(\d+)\.(\d+)\.(\d+)$/;
 /** Positive when a is a newer stable version than b. Prereleases are never offered to stable installs. */
@@ -115,6 +119,15 @@ export const snoozed = (state: UpdateState, version: string, now = Date.now()): 
   state.snoozedVersion === version && state.snoozedUntil !== null && now < Date.parse(state.snoozedUntil);
 /** Tomorrow at 9:00 local time, the "later today" snooze's longer sibling. */
 export const tomorrowMorning = (now = new Date()): Date => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
+/** An update the user installs by running a command, whoever offers it. */
+export type UpdateCommand = Omit<ManualUpdate, "method">;
+/** npm on Windows cannot replace files a running program has loaded, and this TUI and the service it shares have. The user runs the command once both ended. */
+export function manualUpdate(ready: ReadyUpdate, kind = installKind(), platform: NodeJS.Platform = process.platform): UpdateCommand | null {
+  if (platform !== "win32" || kind !== "npm" || !ready.archive) return null;
+  return { version: ready.version, command: `npm install --global --no-fund --no-audit "${ready.archive}"`,
+    reason: "Windows can't replace Moguri while it runs. Quit every moguri, run moguri service stop, which ends running work, then run the command.",
+    releaseNotesUrl: `https://github.com/${TUI_RELEASE_REPOSITORY}/releases/tag/v${ready.version}` };
+}
 export function applyCommand(kind: InstallKind, ready: ReadyUpdate): [string, string[]] {
   if (kind === "homebrew") return ["brew", ["upgrade", "moguri-tui"]];
   if (kind === "npm" && ready.archive) return ["npm", ["install", "--global", "--no-fund", "--no-audit", ready.archive]];
@@ -129,6 +142,8 @@ export async function applyUpdate(options: UpdaterOptions = {}): Promise<string>
     await writeState(cacheDir, { ...state, ready: null, diagnostic: "The downloaded update changed on disk and was discarded." });
     throw new Error("The downloaded update changed on disk and was discarded. Nothing was installed.");
   }
+  const manual = manualUpdate(ready, kind, options.platform);
+  if (manual) throw new Error(`${manual.reason} ${manual.command}`);
   const [command, args] = applyCommand(kind, ready);
   await run(command, args);
   await writeState(cacheDir, { ...state, ready: null, snoozedVersion: null, snoozedUntil: null, diagnostic: null });

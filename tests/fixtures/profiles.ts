@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { MoguriSdk } from "@moguri-dev/sdk";
 import { startService } from "@moguri-dev/sdk/testing";
 import type { PlatformOptions } from "@moguri-dev/sdk/testing";
-import { fixtureProvider, generatedNodeSupervision } from "../fixture.ts";
+import { fixtureProvider } from "../fixture.ts";
 import { legacySessionControlsJournal } from "./legacy-session-controls-journal.ts";
 
 export async function profileFixture(extra?: (profileId: string, directory: string) => PlatformOptions, workerPath?: string, holdAfterTool = false, legacySessionControls = false) {
@@ -26,7 +26,7 @@ export async function profileFixture(extra?: (profileId: string, directory: stri
       return { ...overrides, terminal: { defaultRoot: home, ...overrides?.terminal }, vault, telemetry: { vault } };
     },
   } };
-  const service = await startService(options); generatedNodeSupervision(service);
+  const service = await startService(options);
   const sdk = await new MoguriSdk(service.connection).ready(), clients: MoguriSdk[] = [sdk];
   const restoreJournal = legacySessionControls ? legacySessionControlsJournal(service.store, true) : () => {};
   const create = async (name: string) => {

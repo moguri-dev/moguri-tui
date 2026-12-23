@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { connectMoguri } from "@moguri-dev/sdk/node";
 import type { MoguriSdk } from "@moguri-dev/sdk";
 import { TuiApp } from "./App.tsx";
-import { nativeActions } from "./native.ts";
+import { createNativeActions } from "./native.ts";
 import { spawn } from "node:child_process";
 import { applyUpdate } from "../../cli/src/self-update.ts";
 
@@ -40,7 +40,9 @@ if (values.help) {
         process.exitCode = 1;
       }
     })());
-    createRoot(renderer).render(createElement(TuiApp, { client, initialSessionId, native: nativeActions, restart }));
+    // A session without a display copies through the terminal itself, in the renderer's own output order.
+    const native = createNativeActions(process.stdout.isTTY ? { terminalClipboard: (text) => renderer.copyToClipboardOSC52(text) } : {});
+    createRoot(renderer).render(createElement(TuiApp, { client, initialSessionId, native, restart }));
   } catch (error) {
     client?.disconnect();
     console.error(error instanceof Error ? error.message : "Moguri TUI could not start.");

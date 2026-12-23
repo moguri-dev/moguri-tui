@@ -12,6 +12,7 @@ import { generatedKupoProfile } from "./fixtures/kupo-profiles.ts";
 import { remoteWinddownApiFixture } from "./fixtures/winddown-api.ts";
 import { initializeGeneratedRepository } from "./fixtures/git-project.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
+import { remoteHost } from "./fixtures/platform.ts";
 
 async function frame(terminal: Awaited<ReturnType<typeof createTestRenderer>>, text: string) {
   const deadline = Date.now() + ciTime(8000);
@@ -21,7 +22,7 @@ async function frame(terminal: Awaited<ReturnType<typeof createTestRenderer>>, t
   } while (Date.now() < deadline);
   throw new Error(`The actual TUI did not render ${text}:\n${terminal.captureCharFrame()}`);
 }
-test("native TUI Retry uses the retained original request, not its newly typed prompt", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI Retry uses the retained original request, not its newly typed prompt", async () => {
   const fixture = await setupFixture({ responseMode: "text", maxOutputTokens: 128,
     httpFailure: { status: 408, message: "Generated TUI upstream timeout.", remaining: 1 } });
   await fixture.configure(); await fixture.send("Generated original TUI model failure."); await fixture.terminal();
@@ -39,7 +40,7 @@ test("native TUI Retry uses the retained original request, not its newly typed p
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
 });
 
-test("native TUI reads and separately accepts exact peer checkpoint source without another model or Git approval", { skip: process.platform !== "darwin", timeout: ciTime(30000) }, async () => {
+test("native TUI reads and separately accepts exact peer checkpoint source without another model or Git approval", { ...remoteHost, timeout: ciTime(30000) }, async () => {
   const fixture = await remoteWinddownApiFixture();
   const prepare = async () => {
     try {
@@ -72,7 +73,7 @@ test("native TUI reads and separately accepts exact peer checkpoint source witho
   } finally { await closeTui(root, terminal, fixture.sdk, () => fixture.close()); }
 });
 
-test("native TUI mode selection actually excludes frontier models in Savings without changing autonomy or draft", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI mode selection actually excludes frontier models in Savings without changing autonomy or draft", async () => {
   const fixture = await routedFixture({ configured: false, legacy: false });
   const local = await generatedKupoProfile(fixture.sdk, fixture.solverId, { category: "economy", score: 0.4, price: 0 });
   const frontier = await generatedKupoProfile(fixture.sdk, fixture.modelId, { category: "frontier", score: 0.8, price: 5 });

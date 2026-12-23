@@ -50,7 +50,7 @@ test("compiled CLI uses shared source review, query/filter/refresh/status and ex
   } finally { await f.close(); }
 });
 test("actual native TUI My Work tab reads retained items and explicitly reviews a follow-up without polling or inference", {
-  skip: process.platform !== "darwin", timeout: 30000,
+  timeout: 30000,
 }, async () => {
   const f = await myWorkFixture(), setup = await createTestRenderer({ width: 160, height: 70, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -76,7 +76,7 @@ test("actual native TUI My Work tab reads retained items and explicitly reviews 
   } finally { await closeTui(root, setup, f.sdk, () => f.close()); }
 });
 test("native queued /my-work commits the actual filtered inbox frame and leaves original input out of model context", {
-  skip: process.platform !== "darwin", timeout: 30000,
+  timeout: 30000,
 }, async () => {
   const f = await myWorkFixture(), setup = await createTestRenderer({ width: 150, height: 65, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {

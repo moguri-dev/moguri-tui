@@ -254,7 +254,7 @@ test("the CLI retains typed documents, exports exact revisions and requires revi
     assert.equal(fixture.requests.length, 0);
   } finally { await fixture.close(); }
 });
-test("the CLI answers every open question of a batch together and refuses a partial batch", { skip: process.platform !== "darwin" }, async () => {
+test("the CLI answers every open question of a batch together and refuses a partial batch", async () => {
   const fixture = await setupFixture();
   const execute = (args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", resolve("apps/cli/src/main.ts"), ...args], { env: { ...process.env, MOGURI_STATE_DIR: join(fixture.directory, "state") } });
   try {
@@ -273,7 +273,7 @@ test("the CLI answers every open question of a batch together and refuses a part
     assert.equal(fixture.requests.length, 2);
   } finally { await fixture.close(); }
 });
-test("the CLI answers only the exact canonical pending question with actual user provenance", { skip: process.platform !== "darwin" }, async () => {
+test("the CLI answers only the exact canonical pending question with actual user provenance", async () => {
   const fixture = await setupFixture();
   const execute = (args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", resolve("apps/cli/src/main.ts"), ...args], { env: { ...process.env, MOGURI_STATE_DIR: join(fixture.directory, "state") } });
   try {

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest]
+        os: [macos-15, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       # @moguri-dev/sdk is public on GitHub Packages, which still needs a token; the workflow token can read it.
@@ -32,10 +32,21 @@ jobs:
           cache: npm
           registry-url: https://npm.pkg.github.com
           scope: "@moguri-dev"
-      # The service's lean file tools, which several client tests reach, run ripgrep.
-      - name: Install ripgrep
+      # The service's lean file tools, which several client tests reach, run ripgrep. Linux also gets a throwaway
+      # X display and the open and clipboard helpers that the TUI's native actions run.
+      # Windows gets a private temporary folder, as a real user has, on the runner's fast disk. The suite asserts exact bytes in
+      # generated repositories, so Git leaves line endings alone there.
+      - name: Install ripgrep and the Linux desktop helpers
+        shell: bash
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install ripgrep; else sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep; fi
+          if [ "$RUNNER_OS" = macOS ]; then brew install ripgrep
+          elif [ "$RUNNER_OS" = Windows ]; then
+            temporary="$RUNNER_TEMP\\user" && mkdir "$temporary"
+            MSYS_NO_PATHCONV=1 icacls "$temporary" /inheritance:r /grant:r "$USERNAME:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
+            printf 'TEMP=%s\nTMP=%s\n' "$temporary" "$temporary" >> "$GITHUB_ENV"
+            git config --system core.autocrlf false
+            choco install ripgrep --no-progress --yes
+          else sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep xvfb xclip xsel xdg-utils file; fi
           rg --version
       - run: npm ci --no-fund --no-progress
       - run: npm audit --audit-level=moderate
@@ -46,6 +57,19 @@ jobs:
           NODE_OPTIONS: --test-reporter=tap
           # Shared macOS runners run this suite three to four times slower than a developer Mac, so
           # harness deadlines (waitFor and per-test timeouts, never product budgets) stretch 4x (#1).
+          MOGURI_TEST_TIME_SCALE: "4"
+      # npm test skips these: they replace the clipboard of the display they run on.
+      - name: Linux open and clipboard helpers on a throwaway display
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node --import tsx --test tests/tui-native-linux.test.ts
+        env:
+          MOGURI_TEST_LINUX_DESKTOP: "1"
+          MOGURI_TEST_TIME_SCALE: "4"
+      - name: Windows open and clipboard helpers
+        if: runner.os == 'Windows'
+        run: node --import tsx --test tests/tui-native-windows.test.ts
+        env:
+          MOGURI_TEST_WINDOWS_DESKTOP: "1"
           MOGURI_TEST_TIME_SCALE: "4"
       - run: npm run verify:package
       - if: failure()

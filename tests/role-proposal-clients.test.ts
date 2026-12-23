@@ -6,7 +6,7 @@ import { writeFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { roleProposalFixture } from "./fixtures/role-proposal-api.ts";
 
-test("compiled CLI reads actual retained role provenance, binds it into review and separately stages/applies without another model", { skip: process.platform !== "darwin" }, async () => {
+test("compiled CLI reads actual retained role provenance, binds it into review and separately stages/applies without another model", async () => {
   const f = await roleProposalFixture();
   const execute = (args: string[]) => promisify(execFile)(process.execPath, [resolve("dist/cli.mjs"), "candidate", ...args], { env: { ...process.env, MOGURI_STATE_DIR: join(f.directory, "state") } });
   try {
@@ -28,7 +28,7 @@ test("compiled CLI reads actual retained role provenance, binds it into review a
   } finally { await f.close(); }
 });
 
-test("shared native role-proposal commands preserve review-bound origin and reject mixed or edited assertions", { skip: process.platform !== "darwin" }, async () => {
+test("shared native role-proposal commands preserve review-bound origin and reject mixed or edited assertions", async () => {
   const f = await roleProposalFixture();
   try {
     const inspected = await f.sdk.slash(f.sessionId, `/candidate role-proposal ${f.sequence.id}`, "tui");

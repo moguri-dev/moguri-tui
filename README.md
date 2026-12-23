@@ -1,7 +1,7 @@
 # Moguri TUI
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
-![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-lightgrey.svg)
+![Platform: macOS arm64, Linux, Windows x64](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Linux%20%7C%20Windows%20x64-lightgrey.svg)
 ![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)
 
 `@moguri-dev/tui` is the terminal UI and the `moguri` command-line interface of
@@ -13,8 +13,11 @@ local control-plane service, the runtime and the workers. The
 package and installs the `moguri` command.
 
 > [!NOTE]
-> This is a **beta** for macOS on Apple silicon (Node.js 26). The package is
-> published only to GitHub Packages; nothing is on npmjs yet.
+> This is a **beta** for macOS on Apple silicon, Linux on x64 and arm64, and
+> Windows on x64 (Node.js 26). Linux needs a Secret Service keyring and Windows
+> needs Git for Windows. Neither has the Sandbox environment, virtual disks or
+> Stainless. See [platforms](docs/platforms.md). The package is published only
+> to GitHub Packages; nothing is on npmjs yet.
 
 ## Install
 
@@ -48,14 +51,19 @@ same sessions. In a new profile, `/profile import SOURCE_ID` (or
 model keys, endpoints, skill sources and repositories; repeating it with the
 review digest and the chosen items copies only those. Sign-ins are never
 copied. While the session disk is on, the status line shows its live usage. `moguri desktop` works only from a Moguri desktop source
-checkout; otherwise open the installed app.
+checkout; otherwise open the installed app. On Linux, opening links and files
+needs `xdg-utils` and copying needs `wl-clipboard`, `xclip` or `xsel`; Windows
+needs nothing more
+([platforms](docs/platforms.md)).
 
 `/about` and `moguri about` print the exact TUI, SDK and protocol versions with
 their commits. Standalone installs (npm, Homebrew) check GitHub releases for a
 newer stable TUI, download and verify it in the background, and show a notice:
 press F1 to restart into it, or snooze it for an hour or until tomorrow
-(`moguri update status|check|apply|snooze`). A TUI bundled in the desktop app
-follows the app's own updates. Turn this off with the automatic updates setting.
+(`moguri update status|check|apply|snooze`). On Windows F1 shows the npm command
+to run instead, because npm can't replace files a running Moguri uses. A TUI bundled in the desktop app
+follows the app's own updates; when the app can't replace itself (a `.deb`, Homebrew),
+F1 shows the command to run and copies it. Turn this off with the automatic updates setting.
 Inside the app, `moguri --version` prints the app's version; a standalone
 install prints its own.
 
@@ -67,6 +75,7 @@ that teaches an agent to use them. See [the agent CLI](docs/agent-cli.md).
 
 ## Documentation
 
+- [Supported platforms, prerequisites and limits](docs/platforms.md)
 - [Agent-operable CLI, MCP tools and skill](docs/agent-cli.md)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 - [Terminal UI and themes](docs/architecture/themes-and-tui.md) and the

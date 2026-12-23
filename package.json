@@ -1,6 +1,6 @@
 {
   "name": "@moguri-dev/tui",
-  "version": "0.35.2",
+  "version": "0.36.0",
   "description": "The Moguri terminal UI and the moguri command-line interface.",
   "license": "MIT",
   "type": "module",
@@ -20,7 +20,8 @@
   },
   "os": [
     "darwin",
-    "linux"
+    "linux",
+    "win32"
   ],
   "bin": {
     "moguri": "bin/moguri.mjs"
@@ -46,7 +47,7 @@
     "verify:package": "node scripts/verify-package.mjs"
   },
   "dependencies": {
-    "@moguri-dev/sdk": "0.35.1",
+    "@moguri-dev/sdk": "0.36.0",
     "@opentui/core": "0.6.6",
     "@opentui/react": "0.6.6",
     "react": "19.3.1",
@@ -72,6 +73,7 @@
     "protobufjs": false,
     "fsevents": false,
     "pnpm@12.14.0": false,
+    "koffi": false,
     "@moguri-dev/sdk": true
   }
 }

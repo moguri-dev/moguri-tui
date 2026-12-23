@@ -9,7 +9,7 @@ import { setupFixture, waitFor } from "./fixture.ts";
 import { closeTui } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
-test("native TUI idle Hold reviews a schedule and Automations sends only the original prompt", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI idle Hold reviews a schedule and Automations sends only the original prompt", async () => {
   const fixture = await setupFixture({ responseMode: "text", maxOutputTokens: 128 }), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure(); await sdk.refresh();
   const terminal = await createTestRenderer({ width: 120, height: 45, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
@@ -35,7 +35,7 @@ test("native TUI idle Hold reviews a schedule and Automations sends only the ori
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
 });
 
-test("native TUI Automations lists a chat's timer with its chat and cancels only that wait", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI Automations lists a chat's timer with its chat and cancels only that wait", async () => {
   const fixture = await setupFixture({ responseMode: "text" }), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure(); await sdk.refresh();
   const watches = () => fixture.service.controller.snapshot().watches ?? [];
@@ -55,6 +55,7 @@ test("native TUI Automations lists a chat's timer with its chat and cancels only
     terminal.mockInput.pressArrow("down"); terminal.mockInput.pressEnter();
     await waitFor(() => watches().filter((watch) => watch.status === "cancelled").length === 1);
     assert.equal(watches().length, 2); assert.equal(fixture.requests.length, 0);
+    await terminal.flush();
     // The list ignores keys until the cancellation settles, so press Up until the selection moves.
     for (const deadline = Date.now() + ciTime(8000); !terminal.captureCharFrame().includes("▶ Open chat /");) {
       assert.ok(Date.now() < deadline, `The waits list took no keys after the cancellation:\n${terminal.captureCharFrame()}`);

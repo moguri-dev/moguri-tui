@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { join, resolve } from "node:path";
 import { roleContractFixture } from "./fixtures/role-contract-api.ts";
 
-test("compiled CLI and shared role-contract readers inspect exact original advice without another model or acceptance", { skip: process.platform !== "darwin" }, async () => {
+test("compiled CLI and shared role-contract readers inspect exact original advice without another model or acceptance", async () => {
   const f = await roleContractFixture();
   try {
     const created = await f.run(); await f.settled(created.id);

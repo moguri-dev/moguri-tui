@@ -12,7 +12,6 @@ import type { ProviderAdapter } from "@moguri-dev/sdk/testing";
 import type { IntegrationOptions } from "@moguri-dev/sdk/testing";
 import type { GithubScope } from "@moguri-dev/sdk/testing";
 import { defaultBoard, MoguriError } from "@moguri-dev/sdk/testing";
-import { generatedNodeSupervision } from "./fixture.ts";
 import { appendLegacyProjectSession } from "./fixtures/legacy-state.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
@@ -62,7 +61,6 @@ export async function githubServiceFixture(options: GitHubWorkflowOptions = {}, 
       if (executable !== "git") throw new Error("Generated fixture forbids real GitHub requests.");
       return runProgram(executable, args, { ...request, env: { ...request.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
     }) } } });
-    generatedNodeSupervision(service);
     sdk = new MoguriSdk(service.connection); await connectGithubSdk(sdk);
     const projectId = (await sdk.command({ type: "project.add", path: root })).id!;
     const sessionId = (await appendLegacyProjectSession(sdk, service.controller, projectId, "Generated GitHub workflow")).id;

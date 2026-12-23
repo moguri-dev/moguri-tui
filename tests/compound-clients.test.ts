@@ -8,7 +8,7 @@ import { compoundApiFixture } from "./fixtures/compound-api.ts";
 import { waitFor } from "./fixture.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
-test("shared slash and CLI compound commands preserve exact source/cost review and require a separate actual-user stage/test decision", { skip: process.platform !== "darwin", timeout: ciTime(25000) }, async () => {
+test("shared slash and CLI compound commands preserve exact source/cost review and require a separate actual-user stage/test decision", { timeout: ciTime(25000) }, async () => {
   const f = await compoundApiFixture(), sdk = f.sdk;
   const cli = (args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", resolve("apps/cli/src/main.ts"), "compound", ...args],
     { env: { ...process.env, MOGURI_STATE_DIR: join(f.directory, "state") } });

@@ -15,7 +15,7 @@ import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
 const directory = process.env.MOGURI_TUI_CAPTURE_DIR ?? "";
 const prefix = process.env.MOGURI_TUI_CAPTURE_PREFIX ?? "capture";
 
-test("captures TUI approval, state row and session list frames", { skip: process.platform !== "darwin" || !isAbsolute(directory) }, async () => {
+test("captures TUI approval, state row and session list frames", { skip: !isAbsolute(directory) }, async () => {
   const fixture = await setupFixture({ toolCall: { name: "run_command", args: { command: "printf GENERATED_DESIGN_AUDIT", timeoutMs: 2000 } } });
   await fixture.configure(); await fixture.send("Generated approval request for the design audit.");
   await waitFor(() => fixture.session().pendingApproval);

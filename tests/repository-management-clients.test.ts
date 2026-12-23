@@ -35,7 +35,7 @@ test("the built CLI previews/imports an exact list and reviews/changes the resul
   } finally { sdk.disconnect(); await f.close(); await source.close(); }
 });
 
-test("native TUI intake reviews a URL list and starts only the exact confirmed shared import, without invoking a model", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI intake reviews a URL list and starts only the exact confirmed shared import, without invoking a model", async () => {
   const source = await cloneRepositoryFixture(), f = await setupFixture(), sdk = await new MoguriSdk(f.service.connection).ready();
   const terminal = await createTestRenderer({ width: 140, height: 45, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
   const frameUntil = async (text: string) => {

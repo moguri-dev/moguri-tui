@@ -61,5 +61,5 @@ are the detailed reference. In short:
 ## Reporting a barrier
 
 Open an [issue](https://github.com/moguri-dev/moguri/issues) that describes
-the barrier, the assistive technology and macOS version you use, and the
+the barrier, the assistive technology and operating system version you use, and the
 steps to reach it. Accessibility bugs are treated as bugs, not enhancements.

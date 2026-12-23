@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import * as pty from "node-pty";
 import { setupFixture, waitFor } from "./fixture.ts";
 
-test("the built native TUI process actually exits cleanly for exit, /exit and raw Ctrl+C", { skip: process.platform !== "darwin" }, async (t) => {
+test("the built native TUI process actually exits cleanly for exit, /exit and raw Ctrl+C", async (t) => {
   for (const action of ["exit", "/exit", "ctrl-c"] as const) await t.test(action, async () => {
     const fixture = await setupFixture(), exited = Promise.withResolvers<{ exitCode: number; signal?: number }>();
     let output = "", finished = false;

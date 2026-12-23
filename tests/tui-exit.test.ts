@@ -8,7 +8,7 @@ import { isRecord, MoguriError, MoguriSdk } from "@moguri-dev/sdk";
 import { setupFixture, waitFor } from "./fixture.ts";
 import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
 
-test("exit, /exit and Ctrl+C save the exact TUI draft and disconnect without inference or stopping the shared service", { skip: process.platform !== "darwin" }, async (t) => {
+test("exit, /exit and Ctrl+C save the exact TUI draft and disconnect without inference or stopping the shared service", async (t) => {
   for (const action of ["exit", "/exit", "ctrl-c"] as const) await t.test(action, async () => {
     const fixture = await setupFixture(), client = await new MoguriSdk(fixture.service.connection).ready();
     const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -61,7 +61,7 @@ test("exit, /exit and Ctrl+C save the exact TUI draft and disconnect without inf
   });
 });
 
-test("Ctrl+C leaves an active shared agent working and preserves the exact unsent draft", { skip: process.platform !== "darwin" }, async () => {
+test("Ctrl+C leaves an active shared agent working and preserves the exact unsent draft", async () => {
   const fixture = await setupFixture({ respond: () => ({ hold: true }) }), client = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   let exited = false;
@@ -76,7 +76,7 @@ test("Ctrl+C leaves an active shared agent working and preserves the exact unsen
   } finally { await closeTui(root, setup, client, () => fixture.close()); }
 });
 
-test("a failed TUI draft save refuses exit and permits a fresh explicit quit after the save succeeds", { skip: process.platform !== "darwin" }, async () => {
+test("a failed TUI draft save refuses exit and permits a fresh explicit quit after the save succeeds", async () => {
   const fixture = await setupFixture(), client = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   const dispatch = fixture.service.controller.dispatch.bind(fixture.service.controller);

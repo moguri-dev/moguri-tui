@@ -15,12 +15,13 @@ import { configureMilestoneRouting, milestoneCellId, milestoneCalls, milestoneCl
 import { nativeConfiguration } from "./fixtures/native-target.ts";
 import { nativeMilestoneFixture } from "./fixtures/native-milestone-api.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
+import { remoteHost } from "./fixtures/platform.ts";
 
 const native = await nativeConfiguration(true);
 for (const cell of milestoneClientCells()) {
 const { env, selection } = cell;
 test(`actual TUI ${env}/${selection} applies exact controls and a warned combined cap, then approves only selected document access`, {
-  skip: process.platform !== "darwin" || env === "Sandbox" && !native, timeout: 45000,
+  ...(env === "Remote" ? remoteHost : { skip: env === "Sandbox" && !native }), timeout: ciTime(45_000),
 }, async () => {
   const fixture = env === "Sandbox" ? await nativeMilestoneFixture(native!) :
     await routedFixture({ env, legacy: false, configured: false, reasoningRoles: true, imageInput: true, toolInput: true });

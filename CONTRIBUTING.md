@@ -24,7 +24,8 @@ merged.
   [Moguri desktop repository](https://github.com/moguri-dev/moguri/issues),
   and SDK or service bugs belong in
   [moguri-sdk](https://github.com/moguri-dev/moguri-sdk/issues).
-- **Bugs:** include the `@moguri-dev/tui` version, your macOS version, the
+- **Bugs:** include the `@moguri-dev/tui` version, your operating system and
+  its version (on Linux also the desktop session: Wayland, X11 or none), the
   client (TUI or CLI), your terminal emulator, the environment (Local, Sandbox
   or Remote), what you expected, and the smallest steps that reproduce it. Use
   generated data; never paste credentials, tokens or private repository
@@ -36,7 +37,8 @@ merged.
 ## Development setup
 
 You need macOS on Apple silicon for the full suite, Node.js 26 from
-[`.node-version`](.node-version), and `rg` (ripgrep) on `PATH`.
+[`.node-version`](.node-version), and `rg` (ripgrep) on `PATH`. Linux runs a
+portable subset; see [platforms](docs/platforms.md).
 
 The SDK comes from the GitHub Packages npm registry, which needs a token even
 for public packages. The committed `.npmrc` maps the `@moguri-dev` scope; put

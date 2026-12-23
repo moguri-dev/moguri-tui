@@ -61,7 +61,7 @@ test("credential values never travel in shared commands; the CLI reads them from
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("the actual empty TUI reviews metadata export without creating a chat, choosing a model or enabling it", { skip: process.platform !== "darwin" }, async () => {
+test("the actual empty TUI reviews metadata export without creating a chat, choosing a model or enabling it", async () => {
   const fixture = await setupFixture(), client = await new sdkModule.MoguriSdk(fixture.service.connection).ready();
   await client.sessions.delete(fixture.sessionId, true);
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);

@@ -31,7 +31,7 @@ async function click(setup: Terminal, id: string) {
   await setup.flush();
 }
 
-test("an actually presented command frame remains acknowledged when navigation changes before the idle waiter resumes", { skip: process.platform !== "darwin", timeout: ciTime(5000) }, async () => {
+test("an actually presented command frame remains acknowledged when navigation changes before the idle waiter resumes", { timeout: ciTime(5000) }, async () => {
   const setup = await createTestRenderer({ width: 60, height: 12, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   let visible = true, presented = false;
   try {
@@ -48,7 +48,7 @@ test("an actually presented command frame remains acknowledged when navigation c
   } finally { flushSync(() => root.unmount()); await setup.dispose(); }
 });
 
-test("an unrelated native frame cannot acknowledge an unseen command and removes its original listener on cancellation", { skip: process.platform !== "darwin", timeout: ciTime(5000) }, async () => {
+test("an unrelated native frame cannot acknowledge an unseen command and removes its original listener on cancellation", { timeout: ciTime(5000) }, async () => {
   const setup = await createTestRenderer({ width: 60, height: 12, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   const listeners = setup.renderer.listenerCount(CliRenderEvents.FRAME);
   try {
@@ -58,7 +58,7 @@ test("an unrelated native frame cannot acknowledge an unseen command and removes
   } finally { flushSync(() => root.unmount()); await setup.dispose(); }
 });
 
-test("cancellation after a matching native frame still refuses success when its original owner ended before acknowledgement", { skip: process.platform !== "darwin", timeout: ciTime(5000) }, async () => {
+test("cancellation after a matching native frame still refuses success when its original owner ended before acknowledgement", { timeout: ciTime(5000) }, async () => {
   const setup = await createTestRenderer({ width: 60, height: 12, exitOnCtrlC: false }), root = createRoot(setup.renderer), abort = new AbortController();
   try {
     flushSync(() => root.render(createElement("text", null, "Generated presented view before owned stop")));
@@ -71,7 +71,7 @@ test("cancellation after a matching native frame still refuses success when its 
   } finally { flushSync(() => root.unmount()); await setup.dispose(); }
 });
 
-test("native terminal mouse tabs navigate real screens and preserve the exact unsent draft without inference", { skip: process.platform !== "darwin" }, async () => {
+test("native terminal mouse tabs navigate real screens and preserve the exact unsent draft without inference", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -87,7 +87,7 @@ test("native terminal mouse tabs navigate real screens and preserve the exact un
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("sidebar arrows are confined to navigation focus and remain usable after narrow terminal resizing", { skip: process.platform !== "darwin" }, async () => {
+test("sidebar arrows are confined to navigation focus and remain usable after narrow terminal resizing", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -120,7 +120,7 @@ test("sidebar arrows are confined to navigation focus and remain usable after na
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("slash discovery fills with terminal keyboard or mouse but executes navigation only on explicit Enter", { skip: process.platform !== "darwin" }, async () => {
+test("slash discovery fills with terminal keyboard or mouse but executes navigation only on explicit Enter", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -146,7 +146,7 @@ test("slash discovery fills with terminal keyboard or mouse but executes navigat
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("terminal tab and sidebar navigation cannot answer or approve a pending action", { skip: process.platform !== "darwin" }, async () => {
+test("terminal tab and sidebar navigation cannot answer or approve a pending action", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await reviewNativeTools(fixture, ["read_file"]); await fixture.configure();
   const setup = await createTestRenderer({ width: 120, height: 48, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -165,7 +165,7 @@ test("terminal tab and sidebar navigation cannot answer or approve a pending act
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("mouse navigation refuses to discard a local settings editor", { skip: process.platform !== "darwin" }, async () => {
+test("mouse navigation refuses to discard a local settings editor", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 44, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -180,7 +180,7 @@ test("mouse navigation refuses to discard a local settings editor", { skip: proc
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("native terminal cells follow shared preset updates in both modes and actual terminal System reports", { skip: process.platform !== "darwin" }, async () => {
+test("native terminal cells follow shared preset updates in both modes and actual terminal System reports", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   const selectedColors = async () => {
@@ -217,7 +217,7 @@ test("native terminal cells follow shared preset updates in both modes and actua
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("an empty terminal workspace supports slash onboarding without an inferred project or model call", { skip: process.platform !== "darwin" }, async () => {
+test("an empty terminal workspace supports slash onboarding without an inferred project or model call", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await sdk.sessions.delete(fixture.sessionId, true);
   const setup = await createTestRenderer({ width: 90, height: 36, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -233,7 +233,7 @@ test("an empty terminal workspace supports slash onboarding without an inferred 
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("work-item and code-request tabs operate the actual bound Kanban and Git diff without consuming the draft", { skip: process.platform !== "darwin" }, async () => {
+test("work-item and code-request tabs operate the actual bound Kanban and Git diff without consuming the draft", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready(), git = initializeGeneratedRepository(fixture.project);
   const originalHead = git(["rev-parse", "HEAD"]);
   const card = await sdk.issues.create(fixture.session().projectId, { title: "Generated terminal card", body: "Generated work item.", kind: "feature", phaseId: "backlog", pullRequestUrl: null });
@@ -253,7 +253,7 @@ test("work-item and code-request tabs operate the actual bound Kanban and Git di
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("batched keyboard navigation cannot submit a configured session's existing prompt before focus renders", { skip: process.platform !== "darwin", timeout: ciTime(15000) }, async () => {
+test("batched keyboard navigation cannot submit a configured session's existing prompt before focus renders", { timeout: ciTime(15000) }, async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -267,7 +267,7 @@ test("batched keyboard navigation cannot submit a configured session's existing 
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("native terminal notices are informational and dismiss by X or Escape without consuming the draft", { skip: process.platform !== "darwin", timeout: ciTime(15000) }, async () => {
+test("native terminal notices are informational and dismiss by X or Escape without consuming the draft", { timeout: ciTime(15000) }, async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 44, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -286,7 +286,7 @@ test("native terminal notices are informational and dismiss by X or Escape witho
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("native terminal slash actions use the shared ordered queue and actual rendered-view acknowledgement", { skip: process.platform !== "darwin", timeout: ciTime(20000) }, async () => {
+test("native terminal slash actions use the shared ordered queue and actual rendered-view acknowledgement", { timeout: ciTime(20000) }, async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure();
   const setup = await createTestRenderer({ width: 120, height: 44, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -316,7 +316,7 @@ test("native terminal slash actions use the shared ordered queue and actual rend
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("compact pending decisions keep actual environment, budget and human controls readable without granting consent", { skip: process.platform !== "darwin", timeout: ciTime(20000) }, async () => {
+test("compact pending decisions keep actual environment, budget and human controls readable without granting consent", { timeout: ciTime(20000) }, async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await reviewNativeTools(fixture, ["read_file"]); await fixture.configure();
   const setup = await createTestRenderer({ width: 52, height: 24, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
@@ -342,7 +342,7 @@ test("compact pending decisions keep actual environment, budget and human contro
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("native terminal Ctrl+Enter holds yolo without selecting a model or delegating tools", { skip: process.platform !== "darwin" }, async () => {
+test("native terminal Ctrl+Enter holds yolo without selecting a model or delegating tools", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -357,7 +357,7 @@ test("native terminal Ctrl+Enter holds yolo without selecting a model or delegat
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("queued terminal quit saves the real draft and acknowledges its actual caller without replay", { skip: process.platform !== "darwin" }, async () => {
+test("queued terminal quit saves the real draft and acknowledges its actual caller without replay", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 100, height: 38, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   let quit = 0;
@@ -371,7 +371,7 @@ test("queued terminal quit saves the real draft and acknowledges its actual call
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("Escape cannot be undone by a delayed command response, which remains keyboard-readable in actual history", { skip: process.platform !== "darwin", timeout: ciTime(15000) }, async () => {
+test("Escape cannot be undone by a delayed command response, which remains keyboard-readable in actual history", { timeout: ciTime(15000) }, async () => {
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
   class DelayedResult extends MoguriSdk {
     private delayed = false;
