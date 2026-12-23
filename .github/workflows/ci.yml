@@ -34,8 +34,8 @@ jobs:
           scope: "@moguri-dev"
       # The service's lean file tools, which several client tests reach, run ripgrep. Linux also gets a throwaway
       # X display and the open and clipboard helpers that the TUI's native actions run.
-      # Windows gets a private temporary folder, as a real user has, on the runner's fast disk. The suite asserts exact bytes, so Git
-      # leaves line endings alone.
+      # Windows gets a private temporary folder, as a real user has, on the runner's fast disk. The suite asserts exact bytes in
+      # generated repositories, so Git leaves line endings alone there.
       - name: Install ripgrep and the Linux desktop helpers
         shell: bash
         run: |
