@@ -12,7 +12,7 @@ import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pend
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
-import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
+import { CHECK_INTERVAL_MS, checkForUpdate, installKind, manualUpdate, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
 import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoDecisionModelsResponse, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
 import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type RoutingTurn, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
@@ -445,7 +445,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
         if (offered && !snoozed(await readUpdateState(), offered.version)) next = offered;
       } else {
         const ready = pendingUpdate(await checkForUpdate());
-        if (ready) next = { version: ready.version, bundled: false };
+        if (ready) next = { version: ready.version, bundled: false, manual: manualUpdate(ready) ?? undefined };
       }
       if (!active) return;
       setUpdate((previous) => {

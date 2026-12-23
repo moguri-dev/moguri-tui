@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyCommand, applyUpdate, checkForUpdate, installKind, newerStable, pendingUpdate, readUpdateState, snoozeUpdate, snoozed, tomorrowMorning } from "../apps/cli/src/self-update.ts";
+import { applyCommand, applyUpdate, checkForUpdate, installKind, manualUpdate, newerStable, pendingUpdate, readUpdateState, snoozeUpdate, snoozed, tomorrowMorning } from "../apps/cli/src/self-update.ts";
 import { TUI_BUILD, bundledAppRoot, commandBuild, desktopBuild, tuiAbout } from "../apps/cli/src/build-info.ts";
 
 const archive = Buffer.from("generated moguri tui update tarball");
@@ -29,6 +29,8 @@ test("install kind follows where the package lives, and only newer stable releas
   assert.equal(installKind("/Applications/Moguri.app/Contents/Resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "bundled");
   assert.equal(installKind("/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "bundled");
   assert.equal(installKind("/tmp/.mount_Moguri1/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/tui.mjs", "0.32.1"), "bundled");
+  assert.equal(installKind("C:\\Users\\generated\\AppData\\Local\\Programs\\Moguri\\resources\\app\\node_modules\\@moguri-dev\\tui\\dist\\cli.mjs", "0.32.1"), "bundled");
+  assert.equal(installKind("C:\\Users\\generated\\AppData\\Roaming\\npm\\node_modules\\@moguri-dev\\tui\\dist\\cli.mjs", "0.32.1"), "npm");
   assert.equal(installKind("/opt/homebrew/Cellar/moguri-tui/0.32.1/libexec/lib/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "homebrew");
   assert.equal(installKind("/usr/local/lib/node_modules/@moguri-dev/tui/dist/cli.mjs", "0.32.1"), "npm");
   assert.equal(installKind("/work/moguri-tui/apps/cli/src/self-update.ts", "source"), "source");
@@ -68,7 +70,7 @@ test("a standalone npm install downloads the newest stable tarball once, verifie
   assert.equal(pendingUpdate(snoozedState, Date.parse("2030-01-01T10:30:00Z"), "0.32.1"), null);
   assert.equal(pendingUpdate(snoozedState, Date.parse("2030-01-01T11:00:00Z"), "0.32.1")?.version, "0.32.3");
   const ran: string[][] = [];
-  assert.equal(await applyUpdate({ kind: "npm", cacheDir, run: async (command, args) => { ran.push([command, ...args]); return ""; } }), "0.32.3");
+  assert.equal(await applyUpdate({ kind: "npm", platform: "linux", cacheDir, run: async (command, args) => { ran.push([command, ...args]); return ""; } }), "0.32.3");
   assert.deepEqual(ran, [["npm", "install", "--global", "--no-fund", "--no-audit", state.ready!.archive!]]);
   assert.equal((await readUpdateState(cacheDir)).ready, null);
 }));
@@ -79,7 +81,17 @@ test("a tampered or mismatched download is discarded and never installed", () =>
   assert.equal(bad.ready, null); assert.match(bad.diagnostic ?? "", /does not match its published SHA-512/);
   const good = await checkForUpdate({ ...options, fetch: fakeFetch([release("v0.32.2")]) }, true);
   await writeFile(good.ready!.archive!, "generated changed on disk");
-  await assert.rejects(() => applyUpdate({ kind: "npm", cacheDir, run: async () => { throw new Error("must not run"); } }), /changed on disk/);
+  await assert.rejects(() => applyUpdate({ kind: "npm", platform: "linux", cacheDir, run: async () => { throw new Error("must not run"); } }), /changed on disk/);
+}));
+
+test("on Windows a standalone install shows the command, because npm cannot replace files in use", () => withCache(async (cacheDir) => {
+  const { ready } = await checkForUpdate({ kind: "npm", currentVersion: "0.32.1", cacheDir, fetch: fakeFetch([release("v0.32.2")]) }, true);
+  const manual = manualUpdate(ready!, "npm", "win32")!;
+  assert.equal(manual.command, `npm install --global --no-fund --no-audit "${ready!.archive}"`);
+  assert.match(manual.reason, /moguri service stop/); assert.match(manual.releaseNotesUrl, /\/tag\/v0\.32\.2$/);
+  await assert.rejects(() => applyUpdate({ kind: "npm", platform: "win32", cacheDir, run: async () => { throw new Error("must not run"); } }), /can't replace Moguri while it runs.*npm install --global/);
+  assert.equal((await readUpdateState(cacheDir)).ready?.version, "0.32.2", "the download stays for the command");
+  assert.equal(manualUpdate(ready!, "npm", "linux"), null); assert.equal(manualUpdate(ready!, "bundled", "win32"), null);
 }));
 
 test("Homebrew installs prefetch the formula and upgrade through brew; bundled ones defer to the app", () => withCache(async (cacheDir) => {

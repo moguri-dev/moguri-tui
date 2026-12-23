@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 // Inside the Moguri app, the pinned Node runtime package sits beside this one. A standalone install runs on the
 // current Node, which package.json engines already constrains.
 let runtime = process.execPath;
-try { runtime = require.resolve("node/bin/node"); }
+try { runtime = require.resolve(process.platform === "win32" ? "node/bin/node.exe" : "node/bin/node"); }
 catch (error) { if (error?.code !== "MODULE_NOT_FOUND") throw error; }
 const worker = process.argv[2] === "worker";
 const entrypoint = worker ? new URL(import.meta.resolve("@moguri-dev/sdk/remote-bridge")) : new URL("../dist/cli.mjs", import.meta.url);

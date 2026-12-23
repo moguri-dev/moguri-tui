@@ -1,7 +1,8 @@
-import type { UpdateStatus, ManualUpdate } from "@moguri-dev/sdk";
+import type { UpdateStatus } from "@moguri-dev/sdk";
+import type { UpdateCommand } from "../../cli/src/self-update.ts";
 
-/** An update the user can act on. `manual` is set when the Moguri app cannot replace itself and the user runs a command instead. */
-export interface PendingUpdate { version: string; bundled: boolean; manual?: ManualUpdate }
+/** An update the user can act on. `manual` is set when this Moguri cannot replace itself and the user runs a command instead. */
+export interface PendingUpdate { version: string; bundled: boolean; manual?: UpdateCommand }
 export type UpdateChoice = "restart" | "copy" | "notes" | "hour" | "tomorrow" | "close";
 
 /** What a TUI inside the Moguri app offers, from the app's own update status. */

@@ -1,5 +1,6 @@
 import { spawn, type SpawnOptions } from "node:child_process";
-import { sep } from "node:path";
+import { access } from "node:fs/promises";
+import { sep, win32 } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { TuiNativeActions } from "./App.tsx";
@@ -22,7 +23,9 @@ export interface NativeHost {
   spawn: (command: string, args: string[], options: SpawnOptions) => NativeChild;
   /** Copies through the terminal itself (OSC 52) and returns false when the terminal refuses. Absent when output is not a terminal. */
   terminalClipboard?: (text: string) => boolean;
-  /** How long a Linux clipboard tool may take to hand the text over. */
+  /** Whether a file is there. Windows tools report a missing one in a window of their own, or not at all. */
+  exists: (path: string) => Promise<boolean>;
+  /** How long a Linux or Windows clipboard tool may take to hand the text over. */
   clipboardTimeoutMs: number;
   /** How long xdg-open or the desktop app is watched for an early failure before it counts as launched. */
   launchGraceMs: number;
@@ -62,14 +65,14 @@ type Outcome =
   | { status: "exited"; code: number | null; signal: NodeJS.Signals | null; stderr: string };
 
 /**
- * Runs a Linux desktop helper in its own session, so it cannot read this terminal and its background copy outlives it.
+ * Runs a desktop helper in its own session, so it cannot read this terminal and its background copy outlives it.
  * xdg-open can stay in the foreground with the application it starts, and wl-copy, xclip and xsel leave a background
  * process that owns the selection and inherits stderr. So this waits for the helper's own exit, never for its pipes,
  * and for at most waitMs.
  */
-function detached(host: NativeHost, command: string, args: string[], waitMs: number, input?: string): Promise<Outcome> {
+function detached(host: NativeHost, command: string, args: string[], waitMs: number, input?: string, options: SpawnOptions = {}): Promise<Outcome> {
   return new Promise((resolve, reject) => {
-    const child = host.spawn(command, args, { detached: true, env: host.env, stdio: input === undefined ? "ignore" : ["pipe", "ignore", "pipe"] });
+    const child = host.spawn(command, args, { detached: true, env: host.env, stdio: input === undefined ? "ignore" : ["pipe", "ignore", "pipe"], ...options });
     const stderr = stderrTail(child);
     let settled = false;
     const settle = (outcome: Outcome) => {
@@ -158,15 +161,63 @@ const linux = (host: NativeHost): PlatformActions => ({
   openApp: () => openLinuxApp(host),
 });
 
+/** What opens in a viewer. Windows runs scripts, programs, shortcuts and installers when they are opened, so any other type is shown in its folder. */
+const WINDOWS_VIEWED = /\.(?:txt|md|markdown|log|json|jsonl|csv|tsv|ya?ml|toml|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|tiff?|ico|svg|mp[34]|m4[av]|mov|webm|wav|ogg|docx|xlsx|pptx|od[tsp])$/i;
+/** Set-Clipboard from the exact UTF-8 bytes on standard input: clip.exe guesses the encoding and a console code page would change them. */
+const SET_CLIPBOARD = "$ErrorActionPreference = 'Stop'; $text = (New-Object IO.StreamReader([Console]::OpenStandardInput(), (New-Object Text.UTF8Encoding $false))).ReadToEnd(); if ($text) { Set-Clipboard -Value $text } else { Set-Clipboard -Value $null }";
+/** A tool of Windows itself by its full path, so nothing on PATH or in the current folder can take its place. */
+const windowsTool = ({ env }: NativeHost, ...path: string[]) => win32.join(env.SystemRoot ?? "C:\\Windows", ...path);
+
+async function windowsRun(host: NativeHost, command: string, args: string[], options: SpawnOptions = {}): Promise<Outcome> {
+  const outcome = await detached(host, command, args, host.launchGraceMs, undefined, options);
+  if (outcome.status === "missing") throw new Error(`Windows could not find ${command}.`);
+  if (outcome.status === "running") outcome.child.unref();
+  return outcome;
+}
+async function openWindowsFile(host: NativeHost, path: string): Promise<void> {
+  const target = win32.resolve(path);
+  if (!await host.exists(target)) throw new Error(`${target} could not be opened: the file does not exist.`);
+  // Explorer reads its command line itself, so the quotes belong around the path only. A Windows path cannot contain one. Its exit status is always 1.
+  await windowsRun(host, windowsTool(host, "explorer.exe"), [WINDOWS_VIEWED.test(target) ? `"${target}"` : `/select,"${target}"`], { windowsVerbatimArguments: true });
+}
+async function windowsCopy(host: NativeHost, text: string): Promise<void> {
+  const outcome = await detached(host, windowsTool(host, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-STA", "-Command", SET_CLIPBOARD],
+    host.clipboardTimeoutMs, text, { detached: false, windowsHide: true });
+  if (outcome.status === "missing") throw new Error("Windows PowerShell was not found, so nothing was copied.");
+  if (outcome.status === "running") {
+    outcome.child.kill("SIGKILL");
+    throw new Error(`Windows did not finish copying within ${host.clipboardTimeoutMs / 1000} s, so the copy is not confirmed. It was stopped.`);
+  }
+  if (outcome.code !== 0) throw new Error(`Windows did not copy the text (${outcome.signal ?? outcome.code}): ${outcome.stderr || "it did not say why"}`);
+}
+async function openWindowsApp(host: NativeHost): Promise<void> {
+  const local = host.env.LOCALAPPDATA, app = local && win32.join(local, "Programs", "Moguri", "Moguri.exe");
+  if (!app || !await host.exists(app)) throw new Error(`The Moguri desktop app is not installed${app ? `: ${app} was not found` : ""}. Install it from https://github.com/moguri-dev/moguri/releases.`);
+  const outcome = await windowsRun(host, app, []);
+  if (outcome.status === "exited" && outcome.code !== 0) throw new Error(`The Moguri desktop app did not open: ${app} exited with status ${outcome.code}.`);
+}
+
+const windows = (host: NativeHost): PlatformActions => ({
+  // Not explorer.exe, which opens a folder instead of a link that contains a query. The href is one word without spaces or quotes.
+  browser: async (href) => {
+    const outcome = await windowsRun(host, windowsTool(host, "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", href]);
+    if (outcome.status === "exited" && outcome.code !== 0) throw new Error(`Windows could not open ${href}: rundll32.exe exited with status ${outcome.code}.`);
+  },
+  file: (path) => openWindowsFile(host, path),
+  copy: (text) => windowsCopy(host, text),
+  openApp: () => openWindowsApp(host),
+});
+
 const unsupported = (platform: NodeJS.Platform): PlatformActions => {
-  const refuse = (action: string) => async (): Promise<never> => { throw new Error(`${action} is not supported on ${platform} yet. The Moguri terminal UI supports macOS and Linux.`); };
+  const refuse = (action: string) => async (): Promise<never> => { throw new Error(`${action} is not supported on ${platform} yet. The Moguri terminal UI supports macOS, Linux and Windows.`); };
   return { browser: refuse("Opening a browser"), file: refuse("Opening a file"), copy: refuse("Copying to the clipboard"), openApp: refuse("Opening the Moguri app") };
 };
-const platforms: Partial<Record<NodeJS.Platform, (host: NativeHost) => PlatformActions>> = { darwin, linux };
+const platforms: Partial<Record<NodeJS.Platform, (host: NativeHost) => PlatformActions>> = { darwin, linux, win32: windows };
 
 /** The default-application, clipboard and desktop-app bindings of the platform this TUI runs on. */
 export function createNativeActions(overrides: Partial<NativeHost> = {}): TuiNativeActions {
-  const host: NativeHost = { platform: process.platform, env: process.env, location: fileURLToPath(import.meta.url), spawn, clipboardTimeoutMs: 5000, launchGraceMs: 3000, ...overrides };
+  const host: NativeHost = { platform: process.platform, env: process.env, location: fileURLToPath(import.meta.url), spawn,
+    exists: (path) => access(path).then(() => true, () => false), clipboardTimeoutMs: process.platform === "win32" ? 15_000 : 5000, launchGraceMs: 3000, ...overrides };
   const actions = (platforms[host.platform] ?? (() => unsupported(host.platform)))(host);
   return {
     ...actions,

@@ -229,10 +229,57 @@ test("Linux says how to get the desktop app when it is not installed, and why it
   await assert.rejects(failed.actions.openApp!(), { message: "The Moguri desktop app did not open: moguri-desktop exited with status 1. Run it in a terminal to see why." });
 });
 
+const SYSTEM32 = "C:\\Windows\\System32", EXPLORER = "C:\\Windows\\explorer.exe", RUNDLL = `${SYSTEM32}\\rundll32.exe`, POWERSHELL = `${SYSTEM32}\\WindowsPowerShell\\v1.0\\powershell.exe`;
+const windows = (scripts: Record<string, Script>, overrides: Partial<NativeHost> = {}) =>
+  fakeHost({ platform: "win32", env: { SystemRoot: "C:\\Windows", LOCALAPPDATA: "C:\\Users\\generated\\AppData\\Local" }, exists: async () => true, ...overrides }, scripts);
+
+test("Windows opens links with its own handler, without a shell", async () => {
+  const { actions, children, calls } = windows({ [RUNDLL]: { exit: 0 } });
+  await actions.browser("https://example.test/a b?c=$(generated)&d=;%PATH%");
+  assert.deepEqual(calls(), [[RUNDLL, "url.dll,FileProtocolHandler", "https://example.test/a%20b?c=$(generated)&d=;%PATH%"]]);
+  assert.equal(children[0]!.options.shell, undefined);
+  await assert.rejects(windows({ [RUNDLL]: { exit: 1 } }).actions.browser("https://example.test/"), /Windows could not open https:\/\/example\.test\/: rundll32\.exe exited with status 1/);
+});
+
+test("Windows opens documents and only shows files it would run", async () => {
+  const { actions, children, calls } = windows({ [EXPLORER]: { exit: 1 } });
+  await actions.file("C:\\generated folder\\a, b.md");
+  assert.deepEqual(calls().at(-1), [EXPLORER, '"C:\\generated folder\\a, b.md"']);
+  assert.equal(children[0]!.options.windowsVerbatimArguments, true);
+  for (const name of ["run.js", "run.JS", "run.cmd", "run.vbs", "setup.msi", "page.hta", "link.lnk", "no-extension", "a.md.exe", "a.md ", "a.txt:run.js"]) {
+    await actions.file(`C:\\generated\\${name}`);
+    assert.deepEqual(calls().at(-1), [EXPLORER, `/select,"C:\\generated\\${name}"`], name);
+  }
+  const missing = windows({}, { exists: async () => false });
+  await assert.rejects(missing.actions.file("C:\\generated\\missing.md"), { message: "C:\\generated\\missing.md could not be opened: the file does not exist." });
+  assert.equal(missing.children.length, 0);
+});
+
+test("Windows copies the exact text through standard input and reports what went wrong", async () => {
+  const text = "generated %PATH% $(text) 'quotes' \"more\"\r\n-ünïcödé ✓", { actions, children, calls } = windows({ [POWERSHELL]: { exit: 0 } });
+  assert.equal(await actions.copy(text), undefined);
+  assert.equal(children[0]!.input, text);
+  assert.ok(!calls()[0]!.join(" ").includes("generated"));
+  assert.equal(children[0]!.options.windowsHide, true);
+  await assert.rejects(windows({ [POWERSHELL]: { exit: 1, stderr: "Requested Clipboard operation did not succeed.\r\n" } }).actions.copy(text),
+    { message: "Windows did not copy the text (1): Requested Clipboard operation did not succeed." });
+  const slow = windows({ [POWERSHELL]: { hang: true } });
+  await assert.rejects(slow.actions.copy(text), /did not finish copying within 0\.04 s, so the copy is not confirmed/);
+  assert.deepEqual(slow.children[0]!.kills, ["SIGKILL"]);
+});
+
+test("Windows opens the installed desktop app and says where to get it when it is missing", async () => {
+  const app = "C:\\Users\\generated\\AppData\\Local\\Programs\\Moguri\\Moguri.exe", running = windows({ [app]: { hang: true } });
+  await running.actions.openApp!();
+  assert.deepEqual(running.calls(), [[app]]); assert.equal(running.children[0]!.unrefs, 1); assert.equal(running.children[0]!.options.detached, true);
+  await assert.rejects(windows({}, { exists: async () => false }).actions.openApp!(), /is not installed: .*Moguri\.exe was not found\. Install it from https:\/\/github\.com\/moguri-dev\/moguri\/releases/);
+  await assert.rejects(windows({ [app]: { exit: 3 } }).actions.openApp!(), /did not open: .*Moguri\.exe exited with status 3/);
+});
+
 test("other platforms refuse every native action without running a helper", async () => {
-  const { actions, children } = fakeHost({ platform: "win32", env: {} }, {});
-  for (const action of [actions.browser("https://example.test/"), actions.file("C:\\generated.md"), actions.copy("generated text"), actions.openApp!()])
-    await assert.rejects(action, /is not supported on win32 yet\. The Moguri terminal UI supports macOS and Linux\./);
+  const { actions, children } = fakeHost({ platform: "freebsd", env: {} }, {});
+  for (const action of [actions.browser("https://example.test/"), actions.file("/generated.md"), actions.copy("generated text"), actions.openApp!()])
+    await assert.rejects(action, /is not supported on freebsd yet\. The Moguri terminal UI supports macOS, Linux and Windows\./);
   assert.equal(children.length, 0);
   assert.equal(typeof actions.saveExport, "function");
 });
