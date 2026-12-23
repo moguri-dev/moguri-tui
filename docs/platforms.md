@@ -4,7 +4,8 @@
 | --- | --- |
 | macOS on Apple silicon | The qualified platform. The full suite runs here, and the Moguri desktop app bundles this package. |
 | Linux on x64 and arm64 | Works: Local and Remote sessions, terminals, restart recovery, and the terminal UI's open, clipboard and desktop-app actions. It needs a Secret Service keyring and lacks some macOS features; see [limits](#limits). |
-| Windows | Not supported. `package.json` lists only `darwin` and `linux` in `os`, so npm refuses to install it. |
+| Windows on x64 | Works: Local and Remote sessions, terminals, restart recovery, and the terminal UI's open, clipboard and desktop-app actions. It needs Git for Windows and lacks some macOS features; see [Windows](#windows). |
+| Anything else | Not supported. npm refuses to install the package there (`os` in `package.json`). |
 
 Linux and Windows support is tracked in
 [moguri-dev/moguri#161](https://github.com/moguri-dev/moguri/issues/161).
@@ -82,9 +83,8 @@ terminal that reports no OSC 52 support gets an error instead.
 The SDK's [platform support](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/platform-support.md)
 page is the full list and says what each row was checked against.
 
-- **Not available:** the Sandbox environment, virtual disks, Stainless and the
-  desktop app's own updates. Each one shows its reason, and a Sandbox chat never
-  runs as Local.
+- **Not available:** the Sandbox environment, virtual disks and Stainless. Each
+  one shows its reason, and a Sandbox chat never runs as Local.
 - **Not qualified:** local dictation and transcription, and automation of
   Electron apps.
 - **Keep awake** holds an idle lock through `systemd-inhibit`. A desktop with
@@ -100,3 +100,50 @@ page is the full list and says what each row was checked against.
   `xdg-open`); `wl-copy` is checked by hand under a headless Wayland compositor,
   and starting the desktop app is covered with generated commands only. See
   [development](development.md#checks).
+
+## Windows
+
+### Prerequisites
+
+- Node.js 26 (`>=26.4.0 <27`) and `rg` (ripgrep) on `PATH`.
+- [Git for Windows](https://gitforwindows.org), or `winget install Git.Git`.
+  Agents run their commands in its Bash. Without it, Local sessions say what to
+  install and do not run; PowerShell, `cmd.exe` and WSL are never used instead.
+
+Run `moguri tui` in Windows Terminal. Credentials are kept in Windows
+Credential Manager.
+
+### Opening links, files and the desktop app
+
+- Links open in the default browser. Only `http` and `https` links are opened.
+- Documents, images, audio and video open in their default application. Windows
+  runs scripts, programs, shortcuts and installers when they are opened, so
+  every other type of file is selected in its folder and not opened.
+- The desktop app is started from
+  `%LOCALAPPDATA%\Programs\Moguri\Moguri.exe`, where its installer puts it.
+
+The tools behind this are Windows' own, started by their full path, so a
+program with the same name on `PATH` or in the project cannot take their place.
+
+### Clipboard
+
+Copying runs Windows PowerShell's `Set-Clipboard`. The text goes to it through
+standard input, never on a command line. A copy that does not finish within 15
+seconds is stopped and reported as unconfirmed.
+
+### Updating
+
+npm cannot replace files that a running program has loaded, and the TUI and
+the local service it shares have loaded some. So a standalone install downloads
+and verifies the new version, then F1 shows the command to run. Quit every
+`moguri`, run `moguri service stop`, which ends running work, and run the
+command. `moguri update apply` prints the same steps.
+
+### Limits
+
+- **Not available:** the Sandbox environment, virtual disks, Stainless, and
+  dictation and transcription. Each one shows its reason.
+- A Windows computer connects to Remote hosts, but cannot be one:
+  `moguri worker` refuses.
+- Projects on network drives and `\\server\share` paths are refused.
+- Windows on Arm is not supported.
