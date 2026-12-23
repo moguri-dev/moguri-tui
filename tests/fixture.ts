@@ -18,6 +18,10 @@ import { legacySessionControlsJournal } from "./fixtures/legacy-session-controls
 import { legacyCheckpointJournal } from "./fixtures/legacy-checkpoint-journal.ts";
 import type { MoguriSdk } from "@moguri-dev/sdk";
 import { ciTime } from "./fixtures/time-scale.ts";
+
+// npm puts node_modules/.bin first on PATH. Its `node` starts an empty placeholder on Windows, so generated projects could not run Node there.
+if (process.platform === "win32") process.env.PATH = process.env.PATH?.split(";").filter((entry) => !/[\\/]node_modules[\\/]\.bin$/i.test(entry)).join(";");
+
 export const GENERATED_RETENTION_KEY = Buffer.alloc(32, 0x67);
 export async function admitGeneratedSkill(sdk: MoguriSdk, sessionId: string, skillId: string, expectedDigest: string) {
   const { inspection } = await sdk.skills.inspect(sessionId, skillId, expectedDigest);

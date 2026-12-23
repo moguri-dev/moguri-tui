@@ -55,6 +55,7 @@ test("native TUI Automations lists a chat's timer with its chat and cancels only
     terminal.mockInput.pressArrow("down"); terminal.mockInput.pressEnter();
     await waitFor(() => watches().filter((watch) => watch.status === "cancelled").length === 1);
     assert.equal(watches().length, 2); assert.equal(fixture.requests.length, 0);
+    await terminal.flush();
     // The list ignores keys until the cancellation settles, so press Up until the selection moves.
     for (const deadline = Date.now() + ciTime(8000); !terminal.captureCharFrame().includes("▶ Open chat /");) {
       assert.ok(Date.now() < deadline, `The waits list took no keys after the cancellation:\n${terminal.captureCharFrame()}`);
