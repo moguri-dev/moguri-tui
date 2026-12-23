@@ -5,10 +5,11 @@ import { promisify } from "node:util";
 import { join, resolve } from "node:path";
 import { isRecord, ModelReadinessReportSchema, ModelRuntimePreviewSchema, MoguriSdk, parse } from "@moguri-dev/sdk";
 import { setupFixture } from "./fixture.ts";
-import { configureGeneratedReadiness, generatedReviewedReadinessCollector } from "./fixtures/model-readiness.ts";
+import { configureGeneratedReadiness, generatedReviewedReadinessCollector, generatedPath } from "./fixtures/model-readiness.ts";
+import { ciTime } from "./fixtures/time-scale.ts";
 
 test("the built CLI previews, separately confirms and consumes one exact runtime review without inference or implicit model selection", {
-  timeout: 20_000,
+  timeout: ciTime(20_000),
 }, async () => {
   const fixture = await setupFixture({ exposeModels: true, responseMode: "text", platform: { modelReadiness: { collect: generatedReviewedReadinessCollector } } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -16,7 +17,7 @@ test("the built CLI previews, separately confirms and consumes one exact runtime
     env: { ...process.env, MOGURI_STATE_DIR: join(fixture.directory, "state"), MOGURI_PROFILE_ID: sdk.profileId }, timeout: 10000,
   });
   try {
-    const model = await configureGeneratedReadiness(sdk, fixture, { runtime: { kind: "llama-cpp", executablePath: "/generated/readiness/llama-cli" } });
+    const model = await configureGeneratedReadiness(sdk, fixture, { runtime: { kind: "llama-cpp", executablePath: generatedPath("readiness/llama-cli") } });
     const metadata: unknown = JSON.parse((await execute(["readiness", model.id])).stdout);
     assert.ok(isRecord(metadata));
     assert.equal(parse(ModelReadinessReportSchema, metadata.readiness).observations.runtime?.version.status, "unknown");

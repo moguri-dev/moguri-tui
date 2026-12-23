@@ -6,12 +6,12 @@ import { createRoot, flushSync } from "@opentui/react";
 import { TuiApp } from "../apps/tui/src/App.tsx";
 import { configuredReadinessModels, MoguriSdk } from "@moguri-dev/sdk";
 import { setupFixture } from "./fixture.ts";
-import { configureGeneratedReadiness, generatedReadinessCollector, generatedReviewedReadinessCollector } from "./fixtures/model-readiness.ts";
+import { configureGeneratedReadiness, generatedReadinessCollector, generatedReviewedReadinessCollector, generatedPath } from "./fixtures/model-readiness.ts";
 import { closeTui } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
 test("the actual TUI Models inspector uses shared scoped readiness without selecting a model or consuming its draft", {
-  skip: process.platform !== "darwin", timeout: 20_000,
+  timeout: ciTime(20_000),
 }, async (t) => {
   const fixture = await setupFixture({ exposeModels: false, responseMode: "text", platform: { modelReadiness: { collect: generatedReadinessCollector } } });
   t.after(() => fixture.close());
@@ -48,13 +48,13 @@ test("the actual TUI Models inspector uses shared scoped readiness without selec
 });
 
 test("the actual TUI requires a separate exact runtime confirmation before its one-use version query", {
-  skip: process.platform !== "darwin", timeout: 20_000,
+  timeout: ciTime(20_000),
 }, async (t) => {
   const fixture = await setupFixture({ exposeModels: true, responseMode: "text", platform: { modelReadiness: { collect: generatedReviewedReadinessCollector } } });
   t.after(() => fixture.close());
   const sdk = new MoguriSdk(fixture.service.connection);
   t.after(() => sdk.disconnect()); await sdk.ready();
-  await configureGeneratedReadiness(sdk, fixture, { runtime: { kind: "llama-cpp", executablePath: "/generated/readiness/llama-cli" } });
+  await configureGeneratedReadiness(sdk, fixture, { runtime: { kind: "llama-cpp", executablePath: generatedPath("readiness/llama-cli") } });
   const terminal = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false });
   const root = createRoot(terminal.renderer);
   const frameUntil = async (text: string) => {

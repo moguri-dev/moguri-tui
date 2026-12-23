@@ -18,7 +18,7 @@ async function ready(setup: Awaited<ReturnType<typeof createTestRenderer>>) {
   throw new Error(`TUI composer did not become ready:\n${setup.captureCharFrame()}`);
 }
 
-test("TUI Enter sends one message in legacy and enhanced keyboard modes without leaving a newline draft", { skip: process.platform !== "darwin" }, async (t) => {
+test("TUI Enter sends one message in legacy and enhanced keyboard modes without leaving a newline draft", async (t) => {
   for (const kittyKeyboard of [false, true]) await t.test(kittyKeyboard ? "enhanced keyboard" : "legacy keyboard", async () => {
     const fixture = await setupFixture(), client = await new MoguriSdk(fixture.service.connection).ready();
     await fixture.configure();
@@ -43,7 +43,7 @@ test("TUI Enter sends one message in legacy and enhanced keyboard modes without 
   });
 });
 
-test("TUI Shift+Enter inserts a newline and active-turn Cmd/Ctrl+Enter holds the exact multiline draft without another call", { skip: process.platform !== "darwin" }, async () => {
+test("TUI Shift+Enter inserts a newline and active-turn Cmd/Ctrl+Enter holds the exact multiline draft without another call", async () => {
   const fixture = await setupFixture(), client = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -65,7 +65,7 @@ test("TUI Shift+Enter inserts a newline and active-turn Cmd/Ctrl+Enter holds the
   } finally { await closeTui(root, setup, client, () => fixture.close()); }
 });
 
-test("the native TUI keeps the submitted input visible before its original service acknowledgement", { skip: process.platform !== "darwin" }, async () => {
+test("the native TUI keeps the submitted input visible before its original service acknowledgement", async () => {
   const fixture = await setupFixture(), client = await new MoguriSdk(fixture.service.connection).ready(), gate = Promise.withResolvers<void>();
   const dispatch = fixture.service.controller.dispatch.bind(fixture.service.controller);
   let entered = false;

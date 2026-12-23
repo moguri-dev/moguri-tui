@@ -6,8 +6,9 @@ binding rules.
 
 ## Toolchain
 
-- macOS on Apple silicon runs the full suite and is the qualified platform.
-  Linux runs a portable subset only; it is not release qualification.
+- macOS on Apple silicon, Linux, or Windows on x64. The suite runs on all three;
+  a test that cannot run on one of them names the reason when it is skipped
+  (`tests/fixtures/platform.ts`). The Sandbox tests need macOS.
   [Platforms](platforms.md) lists the Linux and Windows prerequisites and limits.
 - Node.js 26, pinned in [`.node-version`](../.node-version). `package.json`
   requires `>=26.4.0 <27`, and the committed [`.npmrc`](../.npmrc) enforces
@@ -108,12 +109,12 @@ for OpenTUI; it is expected.
 ## Continuous integration
 
 [`ci.yml`](../.github/workflows/ci.yml) runs on pushes to every branch, on
-macOS, Ubuntu and Windows, unless a push only changes Markdown: it installs ripgrep, then runs `npm ci`, the audit,
-typecheck, build, `npm test` and `verify:package`. On Ubuntu it also installs
+macOS, Ubuntu and Windows, unless a push only changes Markdown: it installs
+ripgrep, then runs `npm ci`, the audit, typecheck, build, `npm test` and `verify:package`. On Ubuntu it also installs
 `xvfb`, `xclip`, `xsel` and `xdg-utils` and runs the Linux open and clipboard
 helpers for real under `xvfb-run`; on Windows it runs that system's helpers
-for real too. It reads the public SDK
-package with the workflow's own `GITHUB_TOKEN`. Shared macOS runners run the
+for real too. It reads the public SDK package with the workflow's own
+`GITHUB_TOKEN`. Shared macOS runners run the
 suite three to four times slower than a developer Mac, so CI sets
 `MOGURI_TEST_TIME_SCALE=4`, which stretches harness deadlines (`waitFor`,
 per-test timeouts and local polling loops, wrapped in `ciTime()` from

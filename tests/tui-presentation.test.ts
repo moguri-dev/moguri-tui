@@ -53,7 +53,7 @@ async function saveFrame(setup: Terminal, name: string) {
   await writeFile(join(directory, `${name}.txt`), setup.captureCharFrame());
 }
 
-test("the idle chat gives space to the conversation instead of navigation and input frames", { skip: process.platform !== "darwin" }, async () => {
+test("the idle chat gives space to the conversation instead of navigation and input frames", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false });
   const root = createRoot(setup.renderer);
@@ -71,7 +71,7 @@ test("the idle chat gives space to the conversation instead of navigation and in
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("the actual TUI shows a named book indicator only after complete explicit skill loading", { skip: process.platform !== "darwin" }, async () => {
+test("the actual TUI shows a named book indicator only after complete explicit skill loading", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -89,7 +89,7 @@ test("the actual TUI shows a named book indicator only after complete explicit s
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("assistant prose renders Markdown instead of exposing formatting delimiters", { skip: process.platform !== "darwin" }, async () => {
+test("assistant prose renders Markdown instead of exposing formatting delimiters", async () => {
   const fixture = await setupFixture({ responseMode: "text", replyText: "## Generated review\n\nKeep **small controls** and `clear output`.\n\n- First generated point\n- Second generated point" });
   await fixture.configure();
   await fixture.send("Generated terminal typography request.");
@@ -108,7 +108,7 @@ test("assistant prose renders Markdown instead of exposing formatting delimiters
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("the native composer grows with wrapped text and shrinks without replacing the draft on resize", { skip: process.platform !== "darwin" }, async () => {
+test("the native composer grows with wrapped text and shrinks without replacing the draft on resize", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -136,7 +136,7 @@ test("the native composer grows with wrapped text and shrinks without replacing 
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("completed tool output stays compact until actual mouse or keyboard inspection without changing retained data", { skip: process.platform !== "darwin" }, async () => {
+test("completed tool output stays compact until actual mouse or keyboard inspection without changing retained data", async () => {
   const marker = "GENERATED_RAW_TOOL_BODY_";
   const fixture = await setupFixture({ modelId: "generated-ui-model", toolCall: { name: "read_file", args: { path: "fixture.txt" } },
     replyText: "## A little more room\n\nThe requested fixture operation is complete.\n\n- **Conversation first**, without boxed panels\n- Tool output stays one row until you inspect it\n- The input grows only when it needs to\n\n```typescript\nconst layout = \"compact\";\n```" });
@@ -188,7 +188,7 @@ test("completed tool output stays compact until actual mouse or keyboard inspect
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("a compact approval leads with the shared label and command before its exact arguments", { skip: process.platform !== "darwin" }, async () => {
+test("a compact approval leads with the shared label and command before its exact arguments", async () => {
   const fixture = await setupFixture({ toolCall: { name: "run_command", args: { command: "printf GENERATED_COMPACT_SUBJECT", timeoutMs: 2000 } } });
   await fixture.configure(); await fixture.send("Generated compact approval request.");
   await waitFor(() => fixture.session().pendingApproval);
@@ -205,7 +205,7 @@ test("a compact approval leads with the shared label and command before its exac
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("compact chat keeps every navigation target and shared controls on screen from 52 to 200 columns", { skip: process.platform !== "darwin" }, async () => {
+test("compact chat keeps every navigation target and shared controls on screen from 52 to 200 columns", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 40, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   try {
@@ -235,7 +235,7 @@ test("compact chat keeps every navigation target and shared controls on screen f
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("code fences and image/link labels remain text, without grammar downloads or native actions", { skip: process.platform !== "darwin" }, async () => {
+test("code fences and image/link labels remain text, without grammar downloads or native actions", async () => {
   const reply = "## Generated code\n\n```generated-language\nconst compact = true;\n```\n\n[Generated link](https://never-fetch.invalid/review)\n\n![Generated image](https://never-fetch.invalid/image.png)";
   const fixture = await setupFixture({ responseMode: "text", replyText: reply });
   await fixture.configure(); await fixture.send("Generated safe Markdown request."); await fixture.terminal();
@@ -265,7 +265,7 @@ test("code fences and image/link labels remain text, without grammar downloads o
   } finally { globalThis.fetch = fetch; await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("failed, stopped and unconfirmed results stay visible when ordinary tool output is folded", { skip: process.platform !== "darwin" }, async () => {
+test("failed, stopped and unconfirmed results stay visible when ordinary tool output is folded", async () => {
   const setup = await createTestRenderer({ width: 100, height: 28, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   const syntaxStyle = SyntaxStyle.fromStyles({ default: { fg: "#e1e8f0" } }, setup.renderer.nativeScene);
   const messages: PublicMessage[] = [
@@ -297,7 +297,7 @@ test("failed, stopped and unconfirmed results stay visible when ordinary tool ou
   } finally { flushSync(() => root.unmount()); syntaxStyle.destroy(); await setup.dispose(); }
 });
 
-test("keyboard history inspection preserves long message beginnings and unsent text, then explicitly follows latest", { skip: process.platform !== "darwin" }, async () => {
+test("keyboard history inspection preserves long message beginnings and unsent text, then explicitly follows latest", async () => {
   const paragraphs = Array.from({ length: 70 }, (_, index) => `Generated paragraph ${String(index + 1).padStart(3, "0")}: ${"readable retained text ".repeat(4)}`);
   const fixture = await setupFixture({ responseMode: "text", maxOutputTokens: 8192, replyText: paragraphs.join("\n\n") });
   await fixture.configure(); await fixture.send("Generated long reading request."); await fixture.terminal();
@@ -326,7 +326,7 @@ test("keyboard history inspection preserves long message beginnings and unsent t
   } finally { await closeTui(root, setup, sdk, () => fixture.close()); }
 });
 
-test("formatted prose and plain code follow shared theme changes without stale native styles or extra inference", { skip: process.platform !== "darwin" }, async () => {
+test("formatted prose and plain code follow shared theme changes without stale native styles or extra inference", async () => {
   const fixture = await setupFixture({ responseMode: "text", replyText: "## Generated theme\n\n**Readable prose** stays visible.\n\n```generated-language\nconst theme = \"shared\";\n```" });
   await fixture.configure(); await fixture.send("Generated theme review."); await fixture.terminal();
   const sdk = await new MoguriSdk(fixture.service.connection).ready();

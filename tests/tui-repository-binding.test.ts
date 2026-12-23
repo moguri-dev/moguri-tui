@@ -13,7 +13,7 @@ import { MoguriSdk } from "@moguri-dev/sdk";
 import { setupFixture, waitFor } from "./fixture.ts";
 import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
 
-test("the TUI asks once for an observed repository and imports it with the saved don't-ask-again preference", { skip: process.platform !== "darwin" }, async () => {
+test("the TUI asks once for an observed repository and imports it with the saved don't-ask-again preference", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const terminal = await createTestRenderer({ width: 140, height: 40, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
   try {

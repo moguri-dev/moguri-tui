@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROTOCOL_VERSION, SDK_BUILD, aboutText, type BuildInfo } from "@moguri-dev/sdk";
 
@@ -13,11 +13,11 @@ export const TUI_BUILD: BuildInfo = {
   commit: typeof __MOGURI_BUILD_COMMIT__ === "string" && /^[a-f0-9]{40}$/.test(__MOGURI_BUILD_COMMIT__) ? __MOGURI_BUILD_COMMIT__ : null,
 };
 
-const APP_RESOURCES = `${sep}Contents${sep}Resources${sep}app${sep}`;
-/** The desktop app root when this package ships inside Moguri.app, or null for a standalone install. */
+/** Moguri.app/Contents/Resources/app on macOS, and resources/app beside the program on Linux and Windows. */
+const BUNDLED = /^(.*[\\/](?:Contents[\\/]Resources|resources)[\\/]app)[\\/]node_modules[\\/]@moguri-dev[\\/]tui[\\/]/;
+/** The desktop app root when this package ships inside the desktop app, or null for a standalone install. */
 export function bundledAppRoot(location = fileURLToPath(import.meta.url)): string | null {
-  const index = location.indexOf(APP_RESOURCES);
-  return index < 0 ? null : location.slice(0, index + APP_RESOURCES.length - 1);
+  return BUNDLED.exec(location)?.[1] ?? null;
 }
 /** The desktop build that bundles this TUI, read from the app's own build stamp. */
 export function desktopBuild(root = bundledAppRoot()): BuildInfo | null {

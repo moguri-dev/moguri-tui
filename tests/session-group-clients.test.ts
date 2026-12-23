@@ -13,7 +13,7 @@ import { TuiApp } from "../apps/tui/src/App.tsx";
 import { setupFixture, waitFor } from "./fixture.ts";
 import { waitTuiFrame } from "./fixtures/tui-client.ts";
 
-test("the CLI and /group show the shared group overview and stop only after review", { skip: process.platform !== "darwin" }, async () => {
+test("the CLI and /group show the shared group overview and stop only after review", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const execute = (args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", resolve("apps/cli/src/main.ts"), ...args],
     { env: { ...process.env, MOGURI_STATE_DIR: join(fixture.directory, "state") } });
@@ -50,7 +50,7 @@ test("the CLI and /group show the shared group overview and stop only after revi
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("/pr, /diff and /orchestrator work per repository in a group chat", { skip: process.platform !== "darwin" }, async () => {
+test("/pr, /diff and /orchestrator work per repository in a group chat", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=Generated", "-c", "user.email=generated@example.invalid", "-c", "commit.gpgsign=false", ...args]);
   try {

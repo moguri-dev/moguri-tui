@@ -1,6 +1,6 @@
 import { spawn, type SpawnOptions } from "node:child_process";
 import { access } from "node:fs/promises";
-import { sep, win32 } from "node:path";
+import { win32 } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { TuiNativeActions } from "./App.tsx";
@@ -143,7 +143,7 @@ async function linuxCopy(host: NativeHost, text: string): Promise<string | void>
 
 /** The .deb puts moguri-desktop on PATH. An AppImage installs nothing, so it is found only when this program runs from it. */
 function desktopCommand({ env, location }: NativeHost): string {
-  return env.APPIMAGE && env.APPDIR && location.startsWith(env.APPDIR + sep) ? env.APPIMAGE : "moguri-desktop";
+  return env.APPIMAGE && env.APPDIR && location.startsWith(`${env.APPDIR}/`) ? env.APPIMAGE : "moguri-desktop";
 }
 async function openLinuxApp(host: NativeHost): Promise<void> {
   const command = desktopCommand(host), outcome = await detached(host, command, [], host.launchGraceMs);

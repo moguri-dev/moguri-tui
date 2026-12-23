@@ -38,6 +38,9 @@ test("install kind follows where the package lives, and only newer stable releas
   assert.equal(newerStable("v0.32.0", "0.32.0-alpha.13"), true); assert.equal(newerStable("v0.33.0-rc.1", "0.32.1"), false);
   assert.equal(TUI_BUILD.version, "source");
   assert.equal(bundledAppRoot("/Applications/Moguri.app/Contents/Resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs"), "/Applications/Moguri.app/Contents/Resources/app");
+  assert.equal(bundledAppRoot("/opt/Moguri/resources/app/node_modules/@moguri-dev/tui/dist/cli.mjs"), "/opt/Moguri/resources/app");
+  assert.equal(bundledAppRoot("C:\\Users\\generated\\AppData\\Local\\Programs\\Moguri\\resources\\app\\node_modules\\@moguri-dev\\tui\\dist\\cli.mjs"), "C:\\Users\\generated\\AppData\\Local\\Programs\\Moguri\\resources\\app");
+  assert.equal(bundledAppRoot("/usr/local/lib/node_modules/@moguri-dev/tui/dist/cli.mjs"), null);
   assert.equal(desktopBuild(null), null);
   assert.match(tuiAbout(), /^Moguri\n  @moguri-dev\/tui\s+source\s+commit unknown\n  @moguri-dev\/sdk .*\n  Protocol \d+$/);
 });

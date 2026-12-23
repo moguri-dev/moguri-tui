@@ -12,6 +12,7 @@ import { retainedCiphertextRows, writeLegacyState } from "./fixtures/legacy-stat
 import { remoteFixture } from "./fixtures/remote-service.ts";
 import { operationProjection } from "@moguri-dev/sdk/testing";
 import { ciTime } from "./fixtures/time-scale.ts";
+import { generatedConsole, remoteHost } from "./fixtures/platform.ts";
 
 test("Agent terminal tools require an actual project or captured Home, never an unbound scope", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -24,8 +25,8 @@ test("Agent terminal tools require an actual project or captured Home, never an 
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("the session Agent terminal is empty without approved agent commands and never reads a private user console", { skip: process.platform !== "darwin" }, async () => {
-  const fixture = await setupFixture({ platform: { terminal: { executable: "/bin/sh", args: ["-c", "printf GENERATED_PRIVATE_USER_CONSOLE; exec cat"] } } });
+test("the session Agent terminal is empty without approved agent commands and never reads a private user console", async () => {
+  const fixture = await setupFixture({ platform: { terminal: generatedConsole("GENERATED_PRIVATE_USER_CONSOLE") } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   try {
     const user = await sdk.terminal.open(fixture.sessionId);
@@ -37,7 +38,7 @@ test("the session Agent terminal is empty without approved agent commands and ne
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("CLI and shared TUI commands inspect the same Agent terminal without launching another command or model", { skip: process.platform !== "darwin" }, async () => {
+test("CLI and shared TUI commands inspect the same Agent terminal without launching another command or model", async () => {
   const fixture = await setupFixture({ toolCall: { name: "run_command", args: { command: "printf 'Generated shared agent terminal\\n'", timeoutMs: 2000 } } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   const cli = (args: string[]) => promisify(execFile)(process.execPath, [resolve("dist/cli.mjs"), "agent-terminal", ...args, "--session", fixture.sessionId], {
@@ -59,9 +60,9 @@ test("CLI and shared TUI commands inspect the same Agent terminal without launch
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("the actual model executes in its Agent terminal and rereads that exact output without seeing private console bytes", { skip: process.platform !== "darwin" }, async () => {
+test("the actual model executes in its Agent terminal and rereads that exact output without seeing private console bytes", async () => {
   const fixture = await setupFixture({ agentTerminalRead: true, toolCall: { name: "run_command", args: { command: "printf 'GENERATED_AGENT_OUTPUT\\n'", timeoutMs: 2000 } },
-    platform: { terminal: { executable: "/bin/sh", args: ["-c", "printf 'GENERATED_PRIVATE_USER_CONSOLE\\n'; exec cat"] } } });
+    platform: { terminal: generatedConsole("GENERATED_PRIVATE_USER_CONSOLE\n") } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   try {
     const user = await sdk.terminal.open(fixture.sessionId);
@@ -92,7 +93,7 @@ test("the actual model executes in its Agent terminal and rereads that exact out
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("the Agent terminal exposes exact approved command results, not other tools, sessions or user-console IDs", { skip: process.platform !== "darwin" }, async () => {
+test("the Agent terminal exposes exact approved command results, not other tools, sessions or user-console IDs", async () => {
   const options: GeneratedProviderOptions = { toolCall: { name: "run_command", args: { command: "printf 'Generated agent command output\\n'", timeoutMs: 2000 } } };
   const fixture = await setupFixture(options), sdk = await new MoguriSdk(fixture.service.connection).ready();
   try {
@@ -119,7 +120,7 @@ test("the Agent terminal exposes exact approved command results, not other tools
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("Agent output can follow a bounded UTF-8 tail without splitting characters or silently mixing paging modes", { skip: process.platform !== "darwin" }, async () => {
+test("Agent output can follow a bounded UTF-8 tail without splitting characters or silently mixing paging modes", async () => {
   const fixture = await setupFixture({ toolCall: { name: "run_command", args: {
     command: `${JSON.stringify(process.execPath)} -e 'process.stdout.write("Generated command\\n"+"🐈".repeat(5000))'`, timeoutMs: 2000,
   } } }), sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -133,7 +134,7 @@ test("Agent output can follow a bounded UTF-8 tail without splitting characters 
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("desktop schema-45 command history converges without changing ciphertext or replaying its command after restart", { skip: process.platform !== "darwin" }, async () => {
+test("desktop schema-45 command history converges without changing ciphertext or replaying its command after restart", async () => {
   const fixture = await setupFixture();
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   let store: EventStore | undefined, restarted: Awaited<ReturnType<typeof startService>> | undefined, peer: MoguriSdk | undefined;
@@ -164,7 +165,7 @@ test("desktop schema-45 command history converges without changing ciphertext or
   } finally { sdk.disconnect(); store?.close(); peer?.disconnect(); await restarted?.close(); await fixture.close(); }
 });
 
-test("Agent reads obey explicit denial and remain read-only without granting another command", { skip: process.platform !== "darwin" }, async (t) => {
+test("Agent reads obey explicit denial and remain read-only without granting another command", async (t) => {
   for (const mode of ["denied", "read-only"] as const) await t.test(mode, async (t) => {
     const options: GeneratedProviderOptions = { toolCall: { name: "run_command", args: { command: "printf 'Generated policy-bound agent output\\n'", timeoutMs: 2000 } } };
     const fixture = await setupFixture(options), sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -190,7 +191,7 @@ test("Agent reads obey explicit denial and remain read-only without granting ano
   });
 });
 
-test("policy revocation or stop during an Agent read cannot publish held output or start another model after cancellation", { skip: process.platform !== "darwin" }, async (t) => {
+test("policy revocation or stop during an Agent read cannot publish held output or start another model after cancellation", async (t) => {
   for (const change of ["policy", "stop"] as const) await t.test(change, async (t) => {
     const options: GeneratedProviderOptions = { toolCall: { name: "run_command", args: { command: "printf 'GENERATED_HELD_AGENT_SOURCE\\n'", timeoutMs: 2000 } } };
     const fixture = await setupFixture(options), sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -228,8 +229,8 @@ test("policy revocation or stop during an Agent read cannot publish held output 
   });
 });
 
-test("stopping an actual Agent command retains its partial output without closing the separate private User console", { skip: process.platform !== "darwin" }, async () => {
-  const fixture = await setupFixture({ platform: { terminal: { executable: "/bin/sh", args: ["-c", "printf GENERATED_PRIVATE_CONSOLE_READY; exec cat"] } } });
+test("stopping an actual Agent command retains its partial output without closing the separate private User console", async () => {
+  const fixture = await setupFixture({ platform: { terminal: generatedConsole("GENERATED_PRIVATE_CONSOLE_READY") } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   try {
     const user = await sdk.terminal.open(fixture.sessionId);
@@ -246,7 +247,7 @@ test("stopping an actual Agent command retains its partial output without closin
   } finally { sdk.disconnect(); await fixture.close(); }
 });
 
-test("the actual pinned SSH worker runs and rereads its Agent command without a Local execution fallback", { skip: process.platform !== "darwin", timeout: ciTime(25_000) }, async () => {
+test("the actual pinned SSH worker runs and rereads its Agent command without a Local execution fallback", { ...remoteHost, timeout: ciTime(25_000) }, async () => {
   const fixture = await remoteFixture({ agentTerminalRead: true, toolCall: { name: "run_command", args: { command: "printf 'GENERATED_REMOTE_AGENT\\n'; pwd", timeoutMs: 2000 } } });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   try {

@@ -9,7 +9,7 @@ import { setupFixture, waitFor } from "./fixture.ts";
 import { closeTui } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
-test("native TUI idle Hold reviews a schedule and Automations sends only the original prompt", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI idle Hold reviews a schedule and Automations sends only the original prompt", async () => {
   const fixture = await setupFixture({ responseMode: "text", maxOutputTokens: 128 }), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure(); await sdk.refresh();
   const terminal = await createTestRenderer({ width: 120, height: 45, kittyKeyboard: true, useMouse: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
@@ -35,7 +35,7 @@ test("native TUI idle Hold reviews a schedule and Automations sends only the ori
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
 });
 
-test("native TUI Automations lists a chat's timer with its chat and cancels only that wait", { skip: process.platform !== "darwin" }, async () => {
+test("native TUI Automations lists a chat's timer with its chat and cancels only that wait", async () => {
   const fixture = await setupFixture({ responseMode: "text" }), sdk = await new MoguriSdk(fixture.service.connection).ready();
   await fixture.configure(); await sdk.refresh();
   const watches = () => fixture.service.controller.snapshot().watches ?? [];

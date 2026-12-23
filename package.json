@@ -73,6 +73,7 @@
     "protobufjs": false,
     "fsevents": false,
     "pnpm@12.14.0": false,
+    "koffi": false,
     "@moguri-dev/sdk": true
   }
 }

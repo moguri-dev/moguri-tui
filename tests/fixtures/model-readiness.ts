@@ -1,5 +1,9 @@
+import { resolve } from "node:path";
 import { collectModelReadiness, type ReadinessFileInspection } from "@moguri-dev/sdk/testing";
 import type { LocalRuntimeConfiguration, ModelRequirements, MoguriSdk } from "@moguri-dev/sdk";
+
+/** An absolute path in the spelling of this platform for a file that does not exist. */
+export const generatedPath = (name: string) => resolve("/generated", name);
 
 export async function configureGeneratedReadiness(sdk: MoguriSdk, fixture: { baseUrl: string; modelId: string }, options: {
   runtime?: LocalRuntimeConfiguration; requirements?: ModelRequirements;

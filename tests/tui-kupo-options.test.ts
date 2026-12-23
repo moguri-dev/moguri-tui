@@ -11,7 +11,7 @@ import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
 test("actual TUI keeps Kupo's exact window and rejects manual thinking without inference", {
-  skip: process.platform !== "darwin", timeout: 20_000,
+  timeout: 20_000,
 }, async () => {
   const fixture = await setupFixture({ reasoning: true, contextWindow: 32768, maxOutputTokens: 512, responseMode: "text" });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
@@ -56,7 +56,7 @@ test("a finished turn's routing decision follows its last message, and a running
 });
 
 test("the TUI chooses Kupo's decision model, warns about a local one before saving, and shows the warning on the finished turn", {
-  skip: process.platform !== "darwin", timeout: ciTime(60_000),
+  timeout: ciTime(60_000),
 }, async () => {
   const fixture = await routedFixture({ configured: false, legacy: false, thirdModelId: "generated-decider-api" }), { sdk } = fixture;
   fixture.thirdOptions!.replyText = JSON.stringify({ pattern: "single", modelId: fixture.solverId, complexity: "simple", taskKind: "substantive", confidence: 0.95, reason: "Generated decision." });

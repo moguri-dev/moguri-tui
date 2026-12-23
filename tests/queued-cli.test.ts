@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { MoguriSdk } from "@moguri-dev/sdk";
 import { setupFixture, waitFor } from "./fixture.ts";
 
-test("the actual CLI queues behind a running model and its service-capable command finishes after the CLI exits", { skip: process.platform !== "darwin" }, async () => {
+test("the actual CLI queues behind a running model and its service-capable command finishes after the CLI exits", async () => {
   const fixture = await setupFixture(), sdk = await new MoguriSdk(fixture.service.connection).ready();
   const execute = (args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", resolve("apps/cli/src/main.ts"), ...args],
     { env: { ...process.env, MOGURI_STATE_DIR: join(fixture.directory, "state") } });

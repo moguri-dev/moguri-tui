@@ -25,10 +25,9 @@ export interface UpdaterOptions {
   platform?: NodeJS.Platform; fetch?: typeof fetch; run?: (command: string, args: string[]) => Promise<string>;
 }
 
-/** The Linux and Windows desktop packages keep the app under resources/app. npm must never update the copy inside them. */
-const PACKAGED_APP = "/resources/app/node_modules/@moguri-dev/tui/";
+/** npm must never update the copy inside the desktop app. */
 export function installKind(location = fileURLToPath(import.meta.url), version = TUI_BUILD.version): InstallKind {
-  if (bundledAppRoot(location) || location.replaceAll("\\", "/").includes(PACKAGED_APP)) return "bundled";
+  if (bundledAppRoot(location)) return "bundled";
   if (version === "source") return "source";
   return /\/Cellar\/moguri-tui\//.test(location) ? "homebrew" : "npm";
 }
