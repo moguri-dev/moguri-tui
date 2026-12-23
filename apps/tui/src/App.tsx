@@ -11,6 +11,7 @@ import { agentHarnessOf, agentHarnessProduct, isAgentHarnessModel, describeActiv
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
+import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
 import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoDecisionModelsResponse, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
@@ -429,7 +430,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     } catch (error) { quitting.current = false; throw error; }
   };
   // Updates (D85): a standalone install downloads in the background; a bundled one follows the app's own download.
-  const [update, setUpdate] = useState<{ version: string; bundled: boolean } | null>(null);
+  const [update, setUpdate] = useState<PendingUpdate | null>(null);
   const updateKind = useRef(installKind());
   useEffect(() => {
     if (updateKind.current === "source") return;
@@ -437,19 +438,18 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     const tick = async () => {
       const automatic = await client.application.status().then((status) => status.configuration.values.automaticUpdates, () => true);
       if (!automatic || !active) return;
-      let next: { version: string; bundled: boolean } | null = null;
+      let next: PendingUpdate | null = null;
       if (updateKind.current === "bundled") {
         await client.application.updates.check(true).catch(() => undefined);
-        const operation = (await client.application.updates.status()).update.operation;
-        const version = operation?.status === "ready" ? operation.release?.manifest.version : undefined;
-        if (version && !snoozed(await readUpdateState(), version)) next = { version, bundled: true };
+        const offered = bundledUpdate((await client.application.updates.status()).update);
+        if (offered && !snoozed(await readUpdateState(), offered.version)) next = offered;
       } else {
         const ready = pendingUpdate(await checkForUpdate());
         if (ready) next = { version: ready.version, bundled: false };
       }
       if (!active) return;
       setUpdate((previous) => {
-        if (next && next.version !== previous?.version) setNotice(`Moguri ${next.bundled ? "" : "TUI "}${next.version} is downloaded. Press F1 to restart${next.bundled ? " Moguri" : ""} and install it, or snooze.`);
+        if (next && next.version !== previous?.version) setNotice(updateNotice(next));
         return next;
       });
     };
@@ -1468,16 +1468,19 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             });
           }} />}
         </box> :
-        mode === "update" && update ? <box flexGrow={1} flexDirection="column" padding={1}><text fg={colors.accent} height={2}>{`Moguri ${update.bundled ? "" : "TUI "}${update.version} is downloaded`}</text>
-          <text fg={colors.muted} height={3}>{update.bundled ? "The Moguri app installs it and restarts. Running work in every profile stops; terminals stay open." : "Restarting installs it with your package manager and reopens this TUI. The shared service and agents keep running."}</text>
-          <ThemedSelect focused flexGrow={1} options={[
-            { name: update.bundled ? "Open Moguri to install and restart" : "Restart now", value: "restart", description: "Install the downloaded update now" },
-            { name: "Snooze for 1 hour", value: "hour", description: "Ask again in an hour" },
-            { name: "Snooze until tomorrow", value: "tomorrow", description: "Ask again tomorrow at 9:00" },
-            { name: "Not now", value: "close", description: "Keep this prompt available on F1" },
-          ]} onSelect={(_, option) => {
+        mode === "update" && update ? <box flexGrow={1} flexDirection="column" padding={1}><text fg={colors.accent} height={2}>{updatePrompt(update).title}</text>
+          <text fg={colors.muted} selectable wrapMode="word" marginBottom={1}>{updatePrompt(update).detail}</text>
+          <ThemedSelect focused flexGrow={1} options={updatePrompt(update).options} onSelect={(_, option) => {
             if (option?.value === "hour") void perform(() => snooze(new Date(Date.now() + 60 * 60_000)));
             else if (option?.value === "tomorrow") void perform(() => snooze(tomorrowMorning()));
+            else if (option?.value === "copy") void perform(async () => {
+              if (!native) throw new Error("Clipboard access is unavailable in this terminal binding. Select the command above to copy it.");
+              setNotice(await native.copy(update.manual!.command!) ?? "Copied. Run it in a terminal to update Moguri.");
+            });
+            else if (option?.value === "notes") void perform(async () => {
+              if (!native) throw new Error(`Opening links is unavailable in this terminal binding. Release notes: ${update.manual!.releaseNotesUrl}`);
+              await native.browser(update.manual!.releaseNotesUrl);
+            });
             else if (option?.value === "restart") void perform(async () => {
               if (update.bundled) { if (!native?.openApp) throw new Error("Opening the Moguri app is unavailable in this terminal binding. Open Moguri yourself to finish the update."); await native.openApp(); setMode("compose"); setNotice("Finish the update in Moguri: it shows the restart prompt."); return; }
               await quit(); restart?.();
