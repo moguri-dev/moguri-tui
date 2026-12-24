@@ -25,8 +25,8 @@ test("an app that cannot replace itself shows the command, even when its package
   assert.ok(!prompt.options.some((option) => /restart/i.test(option.name)));
 });
 
-test("Homebrew's command shows with nothing downloaded, and no command means only the release notes", () => {
-  assert.deepEqual(values(bundledUpdate({ operation: null, manual: manual({ method: "homebrew", command: "brew upgrade --cask moguri" }) })!), ["copy", "notes", "hour", "tomorrow", "close"]);
+test("a command shows with nothing downloaded, and no command means only the release notes", () => {
+  assert.deepEqual(values(bundledUpdate({ operation: null, manual: manual() })!), ["copy", "notes", "hour", "tomorrow", "close"]);
   const download = bundledUpdate({ operation: null, manual: manual({ method: "download", command: null }) })!;
   assert.deepEqual(values(download), ["notes", "hour", "tomorrow", "close"]);
   assert.equal(updateNotice(download), "Moguri 9.9.9 is available. Press F1 to see how to get it, or snooze.");
