@@ -62,7 +62,7 @@ newer stable TUI, download and verify it in the background, and show a notice:
 press F1 to restart into it, or snooze it for an hour or until tomorrow
 (`moguri update status|check|apply|snooze`). On Windows F1 shows the npm command
 to run instead, because npm can't replace files a running Moguri uses. A TUI bundled in the desktop app
-follows the app's own updates; when the app can't replace itself (a `.deb`, Homebrew),
+follows the app's own updates; when the app can't replace itself (such as a `.deb`),
 F1 shows the command to run and copies it. Turn this off with the automatic updates setting.
 Inside the app, `moguri --version` prints the app's version; a standalone
 install prints its own.
