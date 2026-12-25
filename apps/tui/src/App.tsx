@@ -6,7 +6,7 @@ import { CliRenderEvents, SyntaxStyle, TextRenderable, type BoxOptions, type Cli
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { useMoguri, useSessionActivity, useTaskProgress } from "@moguri-dev/sdk/react";
-import { appearanceColors, attachmentStatus, compareSessionPriority, outcomeLabel, progressBar, runningSessionNames, runningSessions, sessionModeLabel, sessionStatusLabel, sessionChildBindings, sessionRepositoryProposal, sessionSubtree, sessionTitle, sessionPullRequest, sessionPullRequestUrl, terminalCommandExecution, themePalettes, type Appearance, type ThemeMode } from "@moguri-dev/sdk";
+import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPriority, outcomeLabel, progressBar, runningSessionNames, runningSessions, sessionModeLabel, sessionStatusLabel, sessionChildBindings, sessionRepositoryProposal, sessionSubtree, sessionTitle, sessionPullRequest, sessionPullRequestUrl, terminalCommandExecution, themePalettes, type Appearance, type ThemeMode } from "@moguri-dev/sdk";
 import { agentHarnessOf, agentHarnessProduct, isAgentHarnessModel, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
@@ -1141,7 +1141,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   });
   const options = snapshot?.sessions.filter((item) => (item.status === "archived") === showArchived).sort((a, b) =>
     (a.projectId ?? "").localeCompare(b.projectId ?? "") || compareSessionPriority(a, b, snapshot)).map((item) => {
-    const attention = snapshot.settings.values.notifications.inApp ? snapshot.attention.findLast((entry) => entry.sessionId === item.id && entry.active) : undefined;
+    const attention = snapshot.settings.values.notifications.inApp ? snapshot.attention.findLast((entry) => entry.sessionId === item.id && entry.active && !attentionSnoozed(entry)) : undefined;
     const prefix = attention ? attention.kind === "question" ? "? " : attention.kind === "done" ? "o " : "! " : "";
     const scope = snapshot.projects.find((project) => project.id === item.projectId)?.name ??
       (item.repositories ? `${item.repositories.length} repositories` : item.controls.env === "Local" && item.homeRoot ? "Home" : "No project");
@@ -1606,7 +1606,7 @@ Existing shortcut aliases remain available for compatibility.
 /remote-model-token ENDPOINT opens masked remote endpoint credential input
 /model-token ENDPOINT opens a masked endpoint-key input; /defaults shows startup sources
 /new global creates a chat without a workspace
-/meta [REQUEST] | /suggestions [all|run DIGEST|run-all DIGEST] | /inbox [read ID|delete ID]
+/meta [REQUEST] | /suggestions [all|run DIGEST|run-all DIGEST] | /inbox [read|unread|unsnooze|delete ID | snooze ID TIME]
 /config list|review ID|apply ID SHA256 acknowledge-risk|reject ID SHA256
 /mcp login SERVER | /mcp cancel AUTH_ID | /mcp clear-oauth SERVER
 /notifications shows shared attention preferences and current items
