@@ -40,6 +40,21 @@ messages, including their full text; unconfirmed and unsuccessful outcomes are
 never hidden as ordinary success. PgUp/PgDn pauses following, while F3 explicitly
 returns to the latest output without changing or sending the draft.
 
+The model lists (`/models` or Ctrl+M, and Kupo's decision model) have a filter
+line. Typed characters, `j` and `k` included, go to the filter; the list then
+shows the matches of the SDK's `searchModels`, best match first, so a query
+finds the same models as in the desktop app. It searches the model name, its
+IDs, the provider name shown in the row and the AI lab. Backspace edits the
+filter, Esc clears it and a second Esc closes the list, Up/Down move
+(Shift+Up/Down by five) and Enter chooses the highlighted row. "No models
+match" replaces an empty result, and Enter then chooses nothing. With a blank
+filter the models sit under one heading per provider, in the order the service
+lists them, and the arrows skip the headings. A model that two providers offer
+is listed under both and each row selects its own model ID; the service
+decides which offerings a profile lists. `*` marks the current model. Read-only
+runtime checks keep their own "Runtime checks" group after the models. The
+grouping and cursor rules are pure functions in `apps/tui/src/model-picker.ts`.
+
 Kupo's decision model (D115) is chosen from F11 in a chat that uses Kupo, or
 from `/settings`; `/kupo decision [MODEL_ID|auto]` does the same as text. The
 picker lists what `sdk.routing.decisionModels()` returns, says why a model
