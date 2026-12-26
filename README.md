@@ -44,8 +44,8 @@ moguri tui --project /absolute/path/to/project   # the terminal UI
 moguri worker --stdio                            # on an SSH host: the SDK's remote worker bridge
 ```
 
-In the TUI, `/connect` signs in, `/models` selects a model and `/help` lists
-commands. The TUI, the CLI and the desktop app share one local service and the
+In the TUI, `/connect` signs in, `/models` selects a model (type to filter the
+list, grouped by provider) and `/help` lists commands. The TUI, the CLI and the desktop app share one local service and the
 same sessions. In a new profile, `/profile import SOURCE_ID` (or
 `moguri profile import SOURCE_ID --profile NEW_ID`) reviews another profile's
 model keys, endpoints, skill sources and repositories; repeating it with the

@@ -7,15 +7,16 @@ import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { useMoguri, useSessionActivity, useTaskProgress } from "@moguri-dev/sdk/react";
 import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPriority, outcomeLabel, progressBar, runningSessionNames, runningSessions, sessionModeLabel, sessionStatusLabel, sessionChildBindings, sessionRepositoryProposal, sessionSubtree, sessionTitle, sessionPullRequest, sessionPullRequestUrl, terminalCommandExecution, themePalettes, type Appearance, type ThemeMode } from "@moguri-dev/sdk";
-import { agentHarnessOf, agentHarnessProduct, isAgentHarnessModel, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
+import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
+import { cursorIndex, modelProviderName, moveCursor, pickerRows, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, manualUpdate, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
 import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoDecisionModelsResponse, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
-import { MyWorkFiltersSchema, type MyWorkEntry, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type RoutingTurn, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
+import { MyWorkFiltersSchema, type MyWorkEntry, type ModelInfo, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type RoutingTurn, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
 type MoguriClient = MoguriSdk;
 
 function terminalColors(appearance: Appearance, mode: ThemeMode) {
@@ -293,6 +294,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const [githubRepository, setGithubRepository] = useState<GithubRepository | null>(null), [githubCloneJob, setGithubCloneJob] = useState<string | null>(null);
   const [githubItems, setGithubItems] = useState<{ scope: GithubScope; context: Extract<GithubResponse, { type: "github.project" }>; kind: "issue" | "pull"; items: GithubItem[]; nextPage: number | null } | null>(null);
   const [myWorkFilters, setMyWorkFilters] = useState<MyWorkFilters>({});
+  const pickerEscape = useRef<(() => boolean) | null>(null);
   const [githubSelection, setGithubSelection] = useState<(Extract<GithubResponse, { type: "github.source" }> & { scope: GithubScope }) | null>(null);
   const [githubBusy, setGithubBusy] = useState(false), githubPending = useRef(false);
   const githubSearch = useRef({ source: "account" as "account" | "public", query: "" });
@@ -1042,6 +1044,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       return;
     }
     if (key.name === "escape") {
+      if (pickerEscape.current?.()) { key.preventDefault(); key.stopPropagation(); return; }
       if (queuedContinue.current?.pending) { setNotice("The original choice is still settling. Ctrl+C requests its owned stop; no replacement route will be sent."); return; }
       if (queuedArchive.current?.pending) { setNotice("The original archive is still settling. Ctrl+C stops owned work; it cannot promise to undo an admitted archive."); return; }
       if (queuedContinue.current) {
@@ -1504,7 +1507,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             }} />}
           <text fg={colors.muted} height={3}>Automatic text compaction is opt-in. Finite roles require a qualified selected-Env finishing hold. Real Jev remains unqualified; configured bounded alternatives need their actual readiness. /kupo inspects exact policy; Esc returns without changing it.</text>
         </box> :
-        mode === "kupo-decision" ? <TuiKupoDecisionPicker sdk={client} settingsRevision={snapshot?.settings.revision} busy={kupoSaving} save={(model) => saveKupo(async () => {
+        mode === "kupo-decision" ? <TuiKupoDecisionPicker sdk={client} settingsRevision={snapshot?.settings.revision} busy={kupoSaving} escape={pickerEscape} provider={snapshot?.provider} save={(model) => saveKupo(async () => {
           const settings = client.settings.get();
           if (settings?.values.kupo.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. Nothing was saved.");
           await client.routing.configure({ ...settings.values.kupo, decisionModelId: model?.modelId ?? null }, settings.revision);
@@ -1512,36 +1515,40 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
           setNotice(model ? `Kupo now decides with ${model.name}.${model.warning ? ` ${model.warning.message}` : ""}` : "Kupo picks its own decision model again.");
         })} /> :
         mode === "models" ? <box flexGrow={1} flexDirection="column" paddingTop={1}><text fg={colors.accent}>Select an available model</text>
-          {availableModels.length || readinessModels.length ? <ThemedSelect focused flexGrow={1} options={[...availableModels.map((model) => ({ name: model.name, description: model.synthetic ?
-            model.environments && !model.environments.includes(session?.controls.env ?? "Local") ? `Unavailable: ${snapshot?.routingDiagnostics?.join(" ") ?? "No eligible model in this environment."}` :
-              snapshot?.settings.values.kupo.workflow === "auto" ? "Automatic Single / Cascade / eligible Critique; every actual role is metered" :
-                snapshot?.settings.values.kupo.workflow === "compound" ? "Moguri reviewed compound / separately metered actual roles" : "Moguri Single beta / separately metered router and solver" : `${model.contextWindow} context tokens / ${model.source === "local" ? model.providerId : isAgentHarnessModel(model) && agentHarnessOf(model.id) ? `your installed ${agentHarnessProduct(agentHarnessOf(model.id)!)}` : model.source === "hosted" ? hostedProvider(model.providerId ?? "")?.name ?? "hosted account" : "GitHub Copilot"}`, value: model.id })),
-              ...readinessModels.map((model) => ({
-                name: `Inspect runtime and hardware / ${model.name}`, description: "Read-only on the selected execution machine; no model selection, inference or installation.",
-                value: `readiness:${model.id}`,
-              })),
-              ...readinessModels.map((model) => ({
-                name: `Review exact runtime version / ${model.name}`, description: "Separate actual-user review of a configured compatible immutable llama.cpp command; no model selection.",
-                value: `runtime-review:${model.id}`,
-              }))]}
-            onSelect={(_, option) => {
+          <TuiModelPicker id="tui-models" escape={pickerEscape} actionsLabel="Runtime checks"
+            models={availableModels.map((model) => {
+              const provider = modelProviderName(model, snapshot?.provider.catalogue);
+              return { key: `model:${model.id}`, name: model.name, provider, model, current: model.id === session?.controls.modelId, description: model.synthetic ?
+                model.environments && !model.environments.includes(session?.controls.env ?? "Local") ? `Unavailable: ${snapshot?.routingDiagnostics?.join(" ") ?? "No eligible model in this environment."}` :
+                  snapshot?.settings.values.kupo.workflow === "auto" ? "Automatic Single / Cascade / eligible Critique; every actual role is metered" :
+                    snapshot?.settings.values.kupo.workflow === "compound" ? "Moguri reviewed compound / separately metered actual roles" : "Moguri Single beta / separately metered router and solver" : `${model.contextWindow} context tokens / ${provider}` };
+            })}
+            actions={[...readinessModels.map((model) => ({
+              key: `readiness:${model.id}`, name: `Inspect runtime and hardware / ${model.name}`, description: "Read-only on the selected execution machine; no model selection, inference or installation.",
+              provider: modelProviderName(model, snapshot?.provider.catalogue), model,
+            })), ...readinessModels.map((model) => ({
+              key: `runtime-review:${model.id}`, name: `Review exact runtime version / ${model.name}`, description: "Separate actual-user review of a configured compatible immutable llama.cpp command; no model selection.",
+              provider: modelProviderName(model, snapshot?.provider.catalogue), model,
+            }))]}
+            empty={session?.controls.env === "Remote" ? "No model approved on this Remote host. Use /ssh probe; explicitly allow scoped Copilot access or configure remote endpoints." : "No available models. Ctrl+L connects Copilot; /local-models explains explicit local endpoint setup."}
+            onSelect={({ key }) => {
               if (!session) { setNotice("Create a chat with Ctrl+N before choosing its model."); return; }
-              if (typeof option?.value === "string" && option.value.startsWith("readiness:")) {
-                const model = readinessModels.find((model) => `readiness:${model.id}` === option.value);
+              const kind = key.slice(0, key.indexOf(":")), id = key.slice(kind.length + 1);
+              if (kind === "readiness") {
+                const model = readinessModels.find((model) => model.id === id);
                 if (!model) { setNotice("The original configured model is unavailable. No provider or root was substituted.", true); return; }
                 void perform(async () => showReadiness(await client.models.readiness(session.id, model.id)));
                 return;
               }
-              if (typeof option?.value === "string" && option.value.startsWith("runtime-review:")) {
-                const model = readinessModels.find((model) => `runtime-review:${model.id}` === option.value);
+              if (kind === "runtime-review") {
+                const model = readinessModels.find((model) => model.id === id);
                 if (!model) { setNotice("The configured runtime owner is no longer available. No source was substituted.", true); return; }
                 previewRuntime(model.id); return;
               }
-              const model = availableModels.find((model) => model.id === option?.value);
+              const model = availableModels.find((model) => model.id === id);
               if (model?.environments && !model.environments.includes(session.controls.env)) { setNotice(`Kupo is unavailable in ${envLabel(session.controls.env)}. ${snapshot?.routingDiagnostics?.join(" ") ?? ""}`); return; }
-              if (option?.value) void perform(async () => { await client.sessions.selectModel(session.id, String(option.value), session.revision); setMode("compose"); });
-            }} /> :
-            <text fg={colors.muted}>{session?.controls.env === "Remote" ? "No model approved on this Remote host. Use /ssh probe; explicitly allow scoped Copilot access or configure remote endpoints." : "No available models. Ctrl+L connects Copilot; /local-models explains explicit local endpoint setup."}</text>}
+              void perform(async () => { await client.sessions.selectModel(session.id, id, session.revision); setMode("compose"); });
+            }} />
           <text fg={colors.muted} height={4} flexShrink={0}>Kupo uses configured models. F11 selects its routing mode; /thinking and /context-window keep exact pooled controls. Runtime inspection is read-only and can observe an original active SSH/native owner without changing its model. /compound keeps separate worktree/test review.</text></box> :
         mode === "sessions" ? <box flexDirection="column" flexGrow={1} paddingTop={1}><text fg={colors.accent} height={2}>Choose a session</text>
           <ThemedSelect focused={!navigationFocus} flexGrow={1} options={options}
@@ -1598,6 +1605,8 @@ Shift+Cmd/Ctrl+Enter sends now. Ctrl+C saves and leaves this TUI; /stop stops th
 Existing shortcut aliases remain available for compatibility.
 
 /connect | /cancel-login | /disconnect | /models | /model ID
+In /models and the Kupo decision model list, type to filter by model, provider or AI lab.
+Backspace edits the filter; Esc clears it, then returns. Up/Down skip provider headings.
 /connect chatgpt|openrouter signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
 /disconnect PROVIDER removes a hosted provider's stored credential
 /model-settings [JSON|reset] configures working context/thinking via the shared SDK
@@ -1895,7 +1904,9 @@ function TuiKupoDecision({ decision, modelName }: { decision: NonNullable<Routin
 }
 type DecisionModelChoice = KupoDecisionModelsResponse["models"][number];
 /** Which model makes Kupo's routing decision. The highlighted choice's warning is read in full before Enter saves it. */
-function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, save }: { sdk: MoguriSdk; settingsRevision: number | undefined; busy: boolean; save: (model: DecisionModelChoice | null) => void }) {
+function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, escape, provider, save }: {
+  sdk: MoguriSdk; settingsRevision: number | undefined; busy: boolean; escape: PickerEscape; provider: Snapshot["provider"] | undefined; save: (model: DecisionModelChoice | null) => void;
+}) {
   const colors = React.useContext(ThemeContext);
   const [choices, setChoices] = useState<KupoDecisionModelsResponse | null>(null), [error, setError] = useState(""), [highlighted, setHighlighted] = useState<string | null>(null);
   useEffect(() => {
@@ -1907,22 +1918,25 @@ function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, save }: { sdk: Mog
   }, [sdk, settingsRevision]);
   const models = choices?.models ?? [], selectedId = choices?.selectedModelId ?? null, choice = models.find((model) => model.modelId === highlighted);
   const missing = choices && selectedId !== null && !models.some((model) => model.modelId === selectedId);
-  const mark = (id: string | null) => selectedId === id ? "* " : "";
   return <box flexDirection="column" flexGrow={1} padding={1}>
     <text fg={colors.accent} height={1} flexShrink={0}>Kupo decision model</text>
     <text fg={colors.muted} flexShrink={0}>This model only picks how Kupo answers, in every chat of this profile. It does not answer itself unless it is also in Kupo's pool.</text>
     {error && <text fg={colors.error} flexShrink={0}>{safe(error)}</text>}
     {missing && <text fg={colors.attention} flexShrink={0}>{safe(`The saved decision model ${selectedId} is not in this profile right now. Kupo stops rather than replace it; choose another one or Automatic.`)}</text>}
-    {!choices ? !error && <text fg={colors.muted}>Reading this profile's models...</text> : <ThemedSelect id="tui-kupo-decision-models" focused={!busy} flexGrow={1}
-      selectedIndex={Math.max(0, models.findIndex((model) => model.modelId === selectedId) + 1)}
-      options={[{ name: `${mark(null)}Automatic`, value: "", description: "Kupo picks a decision model from its own pool" }, ...models.map((model) => ({
-        name: safe(`${mark(model.modelId)}${model.name}${model.environments.length ? "" : " [unavailable]"}`), value: model.modelId,
-        description: safe(model.environments.length ? `${model.location === "local" ? "Local, usually slower" : "Hosted"} / ready in ${model.environments.map(envLabel).join(", ")}` : model.reason ?? "This model cannot decide for Kupo."),
-      }))]}
-      onChange={(_, option) => setHighlighted(option?.value ? String(option.value) : null)}
-      onSelect={(_, option) => {
-        const model = models.find((model) => model.modelId === option?.value);
-        if (!option || option.value && !model) return;
+    {!choices ? !error && <text fg={colors.muted}>Reading this profile's models...</text> : <TuiModelPicker id="tui-kupo-decision-models" busy={busy} escape={escape} initialKey={selectedId ?? ""}
+      pinned={[{ key: "", name: "Automatic", description: "Kupo picks a decision model from its own pool", current: selectedId === null }]}
+      models={models.map((model) => {
+        // A decision model that is not in the snapshot is searched by its own name, ID and location only.
+        const info: ModelInfo = provider?.models.find((entry) => entry.id === model.modelId) ?? { id: model.modelId, name: model.name, contextWindow: 0, imageInput: false, source: model.location === "local" ? "local" : "hosted" };
+        const name = modelProviderName(info, provider?.catalogue);
+        return { key: model.modelId, name: `${model.name}${model.environments.length ? "" : " [unavailable]"}`, provider: name, model: info, current: selectedId === model.modelId,
+          description: model.environments.length ? `${model.location === "local" ? "Local, usually slower" : "Hosted"} / ready in ${model.environments.map(envLabel).join(", ")} / ${name}` : model.reason ?? "This model cannot decide for Kupo." };
+      })}
+      empty="This profile has no models."
+      onHighlight={(key) => setHighlighted(key || null)}
+      onSelect={({ key }) => {
+        const model = models.find((model) => model.modelId === key);
+        if (key && !model) return;
         if (model && !model.environments.length) { setError(model.reason ?? "This model cannot decide for Kupo. Nothing was saved."); return; }
         save(model ?? null);
       }} />}
@@ -1930,6 +1944,54 @@ function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, save }: { sdk: Mog
     <text fg={colors.muted} height={1} flexShrink={0}>Enter saves for this profile. Esc returns without changing it.</text>
   </box>;
 }
+type PickerEscape = React.RefObject<(() => boolean) | null>;
+/**
+ * A model list with a filter line. Typed characters go to the filter, arrows move over the models and skip the provider headings,
+ * Enter chooses. `escape` lets the app's Esc handler clear a filter before it closes the list.
+ */
+function TuiModelPicker({ id, pinned, models, actions, actionsLabel, initialKey = null, busy = false, escape, empty, onHighlight, onSelect }: {
+  id: string; pinned?: PickerChoice[]; models: PickerItem[]; actions?: PickerItem[]; actionsLabel?: string; initialKey?: string | null; busy?: boolean; escape: PickerEscape;
+  empty: string; onHighlight?: (key: string | null) => void; onSelect: (choice: PickerChoice) => void;
+}) {
+  const colors = React.useContext(ThemeContext), navigation = React.useContext(NavigationContext);
+  const filter = useRef(""), cursor = useRef(initialKey);
+  const [view, setView] = useState({ filter: "", cursor: initialKey });
+  const rowsFor = (text: string) => pickerRows({ pinned, models, actions, actionsLabel, filter: text });
+  const keyAt = (rows: ReturnType<typeof rowsFor>, index: number) => { const row = rows[index]; return row?.kind === "item" ? row.item.key : null; };
+  const show = (text: string, key: string | null) => { filter.current = text; cursor.current = key; setView({ filter: text, cursor: key }); };
+  const edit = (text: string) => { const rows = rowsFor(text); show(text, keyAt(rows, cursorIndex(rows, null))); };
+  const rows = rowsFor(view.filter), at = cursorIndex(rows, view.cursor), highlighted = keyAt(rows, at);
+  useEffect(() => { onHighlight?.(highlighted); }, [highlighted]);
+  useEffect(() => {
+    escape.current = () => { if (!filter.current) return false; edit(""); return true; };
+    return () => { escape.current = null; };
+  });
+  usePaste((event) => {
+    if (event.defaultPrevented || navigation || busy) return;
+    event.preventDefault(); event.stopPropagation();
+    edit((filter.current + safe(new TextDecoder().decode(event.bytes)).replace(/[\r\n]/g, "")).slice(0, MODEL_FILTER_LENGTH));
+  });
+  useKeyboard((key) => {
+    if (key.defaultPrevented || navigation || busy || key.ctrl || key.meta || key.super) return;
+    const rows = rowsFor(filter.current), at = cursorIndex(rows, cursor.current);
+    if (key.name === "up" || key.name === "down") {
+      key.preventDefault(); show(filter.current, keyAt(rows, moveCursor(rows, at, (key.name === "up" ? -1 : 1) * (key.shift ? MODEL_FAST_STEP : 1))));
+    } else if (["return", "kpenter", "linefeed"].includes(key.name)) {
+      key.preventDefault();
+      const row = rows[at];
+      if (row?.kind === "item") onSelect(row.item);
+    } else if (key.name === "backspace") { key.preventDefault(); edit(filter.current.slice(0, -1)); }
+    else if (key.sequence.length === 1 && key.sequence >= " ") { key.preventDefault(); edit((filter.current + key.sequence).slice(0, MODEL_FILTER_LENGTH)); }
+  });
+  return <box flexDirection="column" flexGrow={1} minHeight={0}>
+    {(rows.length > 0 || view.filter) && <text id={`${id}-filter`} height={1} flexShrink={0} wrapMode="none" truncate fg={view.filter ? colors.foreground : colors.muted}>{view.filter ? safe(`Filter: ${view.filter}_  (Esc clears)`) : "Type to filter by model, provider or AI lab."}</text>}
+    {rows.length ? <ThemedSelect id={id} focused={false} flexGrow={1} selectedIndex={Math.max(0, at)} options={rows.map((row) => row.kind === "heading" ?
+      { name: safe(`--- ${row.label} (${row.count}) ---`), description: "" } :
+      { name: safe(`${row.item.current ? "* " : "  "}${row.item.name}`), description: safe(`  ${row.item.description}`) })} /> :
+      <text id={`${id}-empty`} fg={colors.muted} flexGrow={1}>{view.filter ? "No models match" : empty}</text>}
+  </box>;
+}
+const MODEL_FILTER_LENGTH = 200, MODEL_FAST_STEP = 5;
 function TuiScheduleDialog({ sdk, editor, initial, lock, close }: { sdk: MoguriSdk; editor: DraftEditor; initial: "ask" | "schedule"; lock: (pending: boolean) => void; close: () => void }) {
   const colors = React.useContext(ThemeContext);
   const [phase, setPhase] = useState<"ask" | "schedule" | "custom" | "occurrence">(initial), [busy, setBusy] = useState(false), [error, setError] = useState("");
