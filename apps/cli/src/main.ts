@@ -133,7 +133,9 @@ moguri models list|refresh         Copilot and configured local model discovery
 moguri models catalogue            Profile provider/model switches and exact source inventory
 moguri models enable|disable API_ID  Set shared profile model availability
 moguri models provider ID enable|disable  Retain login/configuration while switching a provider
-moguri models source API_ID MODEL_ID  Choose one exact provider offering; never fall back
+moguri models source API_ID MODEL_ID  Preferred provider when the model is named without one; every offering stays selectable
+moguri models providers            Models that two or more enabled providers offer, with each offering's ID
+moguri models star|unstar MODEL_ID  Starred models come first in the pickers; one ID is one provider's offering
 moguri models evidence MODEL_ID   Explicit provider claims, not independence/quality; no inference
 moguri models token ENDPOINT       Piped stdin only, never a shell argument
 moguri models clear-token ENDPOINT Remove the resource-bound endpoint key
@@ -266,8 +268,8 @@ moguri session context --session ID
 moguri session archive|restore|stop|resume|retry --session ID [--children archive|detach] [--confirm-running]
 moguri session kupo-mode balanced|savings|performance|dynamic --session ID
 moguri scheduled list|create TIMING_JSON_FILE|send-now ID|cancel ID [--session ID]
-moguri interrupted [list|continue ID|continue all|dismiss ID|always|ask]
-  Chats a quit, restart or crash interrupted. Continue checks where the agent left off first; nothing is repeated.
+moguri interrupted [list|continue ID|continue all|dismiss ID|always|ask|limits auto|limits ask|at-reset ID [off]|at-reset all]
+  Chats a quit, restart, crash or usage limit interrupted. at-reset is one chat's own choice to continue when its limit resets. Continue checks where the agent left off first; nothing is repeated.
 moguri automations list [--project ID | --no-project] | runs [ID]
 moguri automations create WORKFLOW_FILE (--project ID | --no-project) [--paused]   YAML/JSON: name, schedule, steps (- prompt: / - script:), controls
 moguri automations update ID WORKFLOW_FILE | enable ID | pause ID | run ID | stop RUN_ID | delete ID [--stop-running]
@@ -883,11 +885,13 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       else if ((action === "enable" || action === "disable") && args.length === 1) output(await sdk.models.setEnabled(args[0]!, action === "enable", values.revision === undefined ? undefined : expectedRevision()));
       else if (action === "provider" && args.length === 2 && (args[1] === "enable" || args[1] === "disable")) output(await sdk.models.setProviderEnabled(args[0]!, args[1] === "enable", values.revision === undefined ? undefined : expectedRevision()));
       else if (action === "source" && args.length === 2) output(await sdk.models.selectSource(args[0]!, args[1]!, values.revision === undefined ? undefined : expectedRevision()));
+      else if (action === "providers" && !args.length) output(sdk.models.providerChoices());
+      else if ((action === "star" || action === "unstar") && args.length === 1) output(await sdk.models.setFavorite(args[0]!, action === "star", values.revision === undefined ? undefined : expectedRevision()));
       else if (action === "evidence" && args.length === 1) output(await sdk.models.evidence(args[0]!));
       else if (action === "refresh") { await sdk.models.refresh(); output(sdk.getState().snapshot!.provider); }
       else if (action === "token" && args[0]) output(await sdk.models.setToken(args[0], await credential()));
       else if (action === "clear-token" && args[0]) output(await sdk.models.clearToken(args[0]));
-      else throw new Error("Use models list, catalogue, refresh, enable|disable API_ID, provider ID enable|disable, source API_ID MODEL_ID, evidence MODEL_ID, token ENDPOINT or clear-token ENDPOINT. Readiness uses models readiness MODEL_ID [required], readiness-target MODEL_ID, runtime-preview MODEL_ID, runtime-review MODEL_ID DIGEST --confirm-review or runtime-probe MODEL_ID REVIEW_ID [required], each with --session ID. Preference writes accept an observed --revision N. No sign-in, inference or source fallback is implied.");
+      else throw new Error("Use models list, catalogue, refresh, enable|disable API_ID, provider ID enable|disable, source API_ID MODEL_ID, providers, star|unstar MODEL_ID, evidence MODEL_ID, token ENDPOINT or clear-token ENDPOINT. Readiness uses models readiness MODEL_ID [required], readiness-target MODEL_ID, runtime-preview MODEL_ID, runtime-review MODEL_ID DIGEST --confirm-review or runtime-probe MODEL_ID REVIEW_ID [required], each with --session ID. Preference writes accept an observed --revision N. No sign-in, inference or source fallback is implied.");
     } else if (group === "commands") {
       if (action === "list") output(sdk.getState().snapshot?.commandExecutions.filter((entry) => !values.session || entry.sessionId === values.session));
       else if (action === "read" && args[0]) output(await sdk.commands.read(args[0]));

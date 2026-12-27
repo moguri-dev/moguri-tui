@@ -27,7 +27,14 @@ test("compiled CLI and shared TUI commands manage one authoritative availability
       baseUrl: `${f.baseUrl}/v1`, auth: "none", models: [{ id: f.modelId, name: "Generated duplicate CLI model", contextWindow: f.contextWindow, maxTokens: 128, imageInput: false }] }] }, settings.revision);
     await waitFor(() => sdk.models.catalogue().models[0]?.offerings.find((offering) => offering.model.id === local)?.available);
     await sdk.slash(f.sessionId, `/models source ${f.modelId} ${local}`, "tui");
-    assert.deepEqual(JSON.parse((await execute(["models", "list"])).stdout).models.filter((model: { synthetic?: boolean }) => !model.synthetic).map((model: { id: string }) => model.id), [local]);
+    assert.deepEqual(JSON.parse((await execute(["models", "list"])).stdout).models.filter((model: { synthetic?: boolean }) => !model.synthetic).map((model: { id: string }) => model.id), [local, f.modelId],
+      "both providers' offerings stay selectable, the preferred source first");
+    assert.deepEqual(JSON.parse((await execute(["models", "providers"])).stdout).map((choice: { apiModelId: string; preferredModelId: string; offerings: { modelId: string }[] }) =>
+      [choice.apiModelId, choice.preferredModelId, choice.offerings.map((offering) => offering.modelId).sort()]), [[f.modelId, local, [f.modelId, local].sort()]]);
+    await execute(["models", "star", local]); await sdk.refresh();
+    assert.deepEqual(sdk.settings.get()!.values.favoriteModels, [local]);
+    await execute(["models", "unstar", local]); await sdk.refresh();
+    assert.deepEqual(sdk.settings.get()!.values.favoriteModels ?? [], []);
     await execute(["models", "source", f.modelId, f.modelId]); await sdk.refresh();
     const managed = await sdk.slash(f.sessionId, "/models catalogue", "tui");
     assert.ok(managed.kind === "text"); assert.equal(JSON.parse(managed.text).models[0].sourceModelId, f.modelId);

@@ -10,11 +10,12 @@ import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPri
 import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
-import { cursorIndex, modelProviderName, moveCursor, pickerRows, type PickerChoice, type PickerItem } from "./model-picker.ts";
+import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, manualUpdate, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
+import { describeHarnessLimit, limitContinuesAtReset, limitResetFor, limitResumeRefusal, modelProviderChoices } from "@moguri-dev/sdk";
 import { autonomyLabel, envLabel, configuredReadinessModels, kupoModes, retryFailure, scheduleLocalChoices, scheduleLocalTime, type KupoDecisionModelsResponse, type KupoModeAvailability, type ModelReadinessResponse, type ModelRuntimePreview, type ScheduledPrompt, type ScheduledTiming, type Automation, type AutomationRun, type ClockHours, type SessionWatch, clockHours, describeAutomationSchedule, formatDayTime, formatMessageTime, watchActive, watchState, watchTitle, watchUrl } from "@moguri-dev/sdk";
 import { MyWorkFiltersSchema, type MyWorkEntry, type ModelInfo, type MyWorkFilters, type MyWorkResponse, type QuestionDraft, type RoutingTurn, type Snapshot, type UserQuestion } from "@moguri-dev/sdk";
 type MoguriClient = MoguriSdk;
@@ -192,7 +193,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -318,6 +319,12 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const runtimeScope = runtimeOwner.current;
   useEffect(() => () => { runtimeAbort.current?.abort(); }, [client, runtimeScope, mode]);
   const retry = session && snapshot ? retryFailure(session, snapshot.modelFailures) : undefined, retryPending = useRef(false);
+  const limit = session?.interruption?.cause === "limit" ? session.interruption.limit : undefined;
+  const limitAutomatic = limit ? limitContinuesAtReset(limit, snapshot?.settings.values.interactions.continueAfterLimit !== false) : false;
+  const limitReset = session && snapshot ? limitResetFor(snapshot, session) : null;
+  const ultracodeModel = Boolean(session?.controls.modelId && snapshot?.provider.models.find((model) => model.id === session.controls.modelId)?.ultracode);
+  const providerChoices = snapshot?.provider.catalogue ? modelProviderChoices(snapshot.provider.catalogue) : [];
+  useEffect(() => { if (mode === "limit-reset" && !limit) setMode("compose"); }, [mode, limit]);
   githubOwner.current = JSON.stringify([client.profileId, session?.id, session?.projectId, session?.workspaceId, session?.controls.env]);
   const taskProgress = useTaskProgress(client, session, status === "connected");
   const diskId = session?.workspaceId ? snapshot?.managedWorkspaces.find((workspace) => workspace.id === session.workspaceId)?.volume?.diskId : undefined;
@@ -1110,8 +1117,16 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (mode === "compose" && key.name === "f10" && retry && session) {
       key.preventDefault(); void perform(() => submit(editor?.getState().text ?? "")); return;
     }
+    if (mode === "compose" && key.name === "f10" && limit) { key.preventDefault(); setMode("limit-reset"); return; }
     if (mode === "compose" && key.name === "f11" && session?.controls.modelId === "kupo") {
       key.preventDefault(); setMode("kupo-mode"); return;
+    }
+    if (mode === "compose" && key.name === "f11" && session && ultracodeModel) {
+      key.preventDefault();
+      const on = !session.controls.ultracode;
+      // A running turn keeps its controls, so the change waits in the queue like /ultracode would.
+      void perform(async () => { if (session.turnId) await client.commands.control(session.id, "ultracode", on ? "on" : "off"); else await client.sessions.ultracode(session.id, on, session.revision); });
+      return;
     }
     if (mode === "compose" && key.name === "f12" && repositoryPrompt) { key.preventDefault(); setMode("repository-import"); return; }
     if (key.name === "f6") { key.preventDefault(); if (pendingQuestion) setMode("question"); else setNotice("No actual pending question is owned by this turn."); return; }
@@ -1326,7 +1341,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               });
             } }} />
         </box> :
-        mode === "schedule" && session && editor ? <TuiScheduleDialog sdk={client} editor={editor} initial={scheduleInitial}
+        mode === "schedule" && session && editor ? <TuiScheduleDialog sdk={client} editor={editor} initial={scheduleInitial} limitReset={limitReset} hours={clockHours(snapshot?.settings.values)}
           lock={(pending) => { schedulePending.current = pending; }} close={() => setMode("compose")} /> :
         mode === "automations" ? <TuiScheduledPrompts sdk={client} prompts={snapshot?.scheduledPrompts ?? []} automations={snapshot?.automations ?? []} runs={snapshot?.automationRuns ?? []} snapshot={snapshot} openSession={chooseSession} run={perform} /> :
         mode === "question" && pendingQuestion?.batch ? <TuiQuestionBatch key={pendingQuestion.batch.id} sdk={client} run={perform} close={() => setMode("compose")}
@@ -1359,6 +1374,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: "Appearance: shared color palettes", value: "appearance" },
             { name: "Integration order: MCP via Gateway, MCP direct, REST, CLI", value: "tool-preferences" },
             { name: "Kupo decision model: which model picks the route", value: "kupo-decision" },
+            { name: "Model providers: which provider a model uses when several offer it", value: "model-providers" },
             { name: "All shared settings (JSON): dark theme, guardrails, memory, MCP, optional modes", value: "json" },
             { name: "Project settings (JSON): repo, folders, scripts, preview port, instructions and MCP", value: "project" },
             { name: "Pull request automation: effective flags, repository exceptions and this chat's retries", value: "pr-automation" },
@@ -1375,6 +1391,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
           ].map((option) => ({ ...option, description: "" }))} onSelect={(_, option) => { void perform(async () => {
             switch (option?.value) {
               case "appearance": setMode("themes"); break;
+              case "model-providers": setMode("model-providers"); break;
               case "tool-preferences": if (!session) throw new Error("Choose a chat before using /tool-preferences to review or rank this profile's integration methods."); await slashResult(await client.slash(session.id, "/tool-preferences", "tui")); break;
               case "kupo-decision": if (kupoPolicy?.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. This profile saved another Kupo policy; /kupo status shows it."); setMode("kupo-decision"); break;
               case "prompt": openSettingsEditor(true); break;
@@ -1507,15 +1524,49 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             }} />}
           <text fg={colors.muted} height={3}>Automatic text compaction is opt-in. Finite roles require a qualified selected-Env finishing hold. Real Jev remains unqualified; configured bounded alternatives need their actual readiness. /kupo inspects exact policy; Esc returns without changing it.</text>
         </box> :
-        mode === "kupo-decision" ? <TuiKupoDecisionPicker sdk={client} settingsRevision={snapshot?.settings.revision} busy={kupoSaving} escape={pickerEscape} provider={snapshot?.provider} save={(model) => saveKupo(async () => {
+        mode === "kupo-decision" ? <TuiKupoDecisionPicker sdk={client} settingsRevision={snapshot?.settings.revision} busy={kupoSaving} escape={pickerEscape} provider={snapshot?.provider} favorites={snapshot?.settings.values.favoriteModels}
+          star={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }} save={(model) => saveKupo(async () => {
           const settings = client.settings.get();
           if (settings?.values.kupo.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. Nothing was saved.");
           await client.routing.configure({ ...settings.values.kupo, decisionModelId: model?.modelId ?? null }, settings.revision);
           setMode("compose");
           setNotice(model ? `Kupo now decides with ${model.name}.${model.warning ? ` ${model.warning.message}` : ""}` : "Kupo picks its own decision model again.");
         })} /> :
+        mode === "limit-reset" && limit && session ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Usage limit / what happens at the reset</text>
+          <text fg={colors.muted} flexShrink={0}>{safe(`${describeHarnessLimit(limit, limitAutomatic)}.`)}</text>
+          <ThemedSelect id="tui-limit-reset-choices" focused flexGrow={1} options={[
+            { name: `${limitAutomatic ? "* " : "  "}Continue automatically at reset`, value: "on", description: limit.resumeAt ? `Continues this chat by itself ${formatDayTime(limit.resumeAt, { hours: clockHours(snapshot?.settings.values) })}` : limitResumeRefusal(limit) ?? "This limit has no time to continue at." },
+            { name: `${limitAutomatic ? "  " : "* "}Do not continue automatically`, value: "off", description: "This chat waits until you continue it" },
+            { name: "  Continue all at reset", value: "all", description: "Turns this on for every chat a usage limit stopped; a limit that cannot continue by itself is skipped with the reason" },
+            { name: "  Continue now", value: "now", description: "Tries the stopped work now; it stops again while the limit holds" },
+            { name: "  Return", value: "return", description: "Changes nothing" },
+          ]} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value === "on" || option?.value === "off") {
+              await client.sessions.setContinueAtReset(session.id, option.value === "on"); setMode("compose");
+              setNotice(option.value === "on" ? "This chat continues by itself when its limit resets." : "This chat waits for you; /interrupted continue or F10 continues it.");
+            } else if (option?.value === "all") {
+              const result = await client.sessions.continueAllAtReset(); setMode("compose");
+              setNotice(`Continue at reset is now on for ${result.changed.length} chat${result.changed.length === 1 ? "" : "s"}.${result.skipped.map((entry) => ` Skipped ${sessionShortId(entry.sessionId)}: ${entry.reason}`).join("")}`, result.skipped.length > 0);
+            } else if (option?.value === "now") { await client.sessions.continueInterrupted(session.id); setMode("compose"); }
+            else if (option) setMode("compose");
+          }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>The choice belongs to this chat and overrides the profile's setting. Hold a prompt (Cmd/Ctrl+Enter) to schedule new work for the reset. Esc returns.</text></box> :
+        mode === "model-providers" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Preferred provider per model</text>
+          <text fg={colors.muted} flexShrink={0}>The provider Kupo and /model use when a model is named without one. Every provider's offering stays selectable in /models and in Kupo's settings by its own ID. Changing this invalidates saved approvals.</text>
+          {providerChoices.length ? <ThemedSelect id="tui-model-providers" focused flexGrow={1} options={providerChoices.flatMap((choice) => choice.offerings.map((offering) => ({
+            name: safe(`${offering.preferred ? "* " : "  "}${choice.name} / ${offering.providerName}`), description: safe(`  ${offering.modelId}${offering.preferred ? " / preferred now" : ""}`), value: JSON.stringify([choice.apiModelId, offering.modelId]),
+          })))} onSelect={(_, option) => {
+            const chosen = providerChoices.flatMap((choice) => choice.offerings.map((offering) => ({ choice, offering }))).find(({ choice, offering }) => JSON.stringify([choice.apiModelId, offering.modelId]) === option?.value);
+            if (!chosen) { setNotice("That provider no longer offers the model. Nothing was changed.", true); return; }
+            if (chosen.offering.preferred) { setNotice(`${chosen.offering.providerName} already is the preferred provider of ${chosen.choice.name}.`); return; }
+            void perform(async () => { await client.models.selectSource(chosen.choice.apiModelId, chosen.offering.modelId); setNotice(`${chosen.choice.name} now prefers ${chosen.offering.providerName}.`); });
+          }} /> : <text fg={colors.muted} flexGrow={1}>No model is offered by two or more enabled providers.</text>}
+          <text fg={colors.muted} height={1} flexShrink={0}>Enter sets the preferred provider. Esc returns.</text></box> :
         mode === "models" ? <box flexGrow={1} flexDirection="column" paddingTop={1}><text fg={colors.accent}>Select an available model</text>
-          <TuiModelPicker id="tui-models" escape={pickerEscape} actionsLabel="Runtime checks"
+          <TuiModelPicker id="tui-models" escape={pickerEscape} actionsLabel="Runtime checks" favorites={snapshot?.settings.values.favoriteModels}
+            onStar={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }}
             models={availableModels.map((model) => {
               const provider = modelProviderName(model, snapshot?.provider.catalogue);
               return { key: `model:${model.id}`, name: model.name, provider, model, current: model.id === session?.controls.modelId, description: model.synthetic ?
@@ -1590,6 +1641,8 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
 /stainless status | check | open [URL]
 /automations [list | runs ID | enable ID | pause ID | run ID | stop RUN_ID | delete ID [stop-running]]
 /interrupted [list | continue ID | continue all | dismiss ID | always | ask]
+/interrupted limits auto|ask | at-reset ID [off] | at-reset all
+/ultracode [on|off] for a Claude Code agent chat (F11 toggles it there)
 /approve once  /question  /queue  /stop  /quit
 
 Click any navigation tab. Tab focuses navigation; Up/Down chooses a tab,
@@ -1607,6 +1660,10 @@ Existing shortcut aliases remain available for compatibility.
 /connect | /cancel-login | /disconnect | /models | /model ID
 In /models and the Kupo decision model list, type to filter by model, provider or AI lab.
 Backspace edits the filter; Esc clears it, then returns. Up/Down skip provider headings.
+Ctrl+T stars or unstars the highlighted model; starred models are listed first.
+A chat stopped at a usage limit shows when it resets; F10 there chooses whether it
+continues by itself at the reset, for this chat or for every limited chat.
+/settings, Model providers, sets the provider a model uses when several offer it.
 /connect chatgpt|openrouter signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
 /disconnect PROVIDER removes a hosted provider's stored credential
 /model-settings [JSON|reset] configures working context/thinking via the shared SDK
@@ -1733,6 +1790,11 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
           onMouseDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); void perform(() => submit(editor?.getState().text ?? "")); }}>
           <text fg={colors.error}>{safe(`[X] Model request failed / ${retry.status}. [Retry] Enter or F10 retries the original request, not this draft.\n${retry.diagnostic}`)}</text>
         </box>}
+        {mode === "compose" && limit && <box id="tui-limit-reset" border borderColor={colors.attention} paddingX={1} flexShrink={0}
+          onMouseDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); setMode("limit-reset"); }}>
+          <text fg={colors.attention}>{safe(`[!] ${describeHarnessLimit(limit, limitAutomatic)}. ${limit.resumeAt ? limitAutomatic ? "" : "This chat waits for you. " : `${limitResumeRefusal(limit) ?? ""} `}${retry ? "/interrupted at-reset" : "F10"} chooses what happens at the reset.`)}</text>
+        </box>}
+        {mode === "compose" && session && ultracodeModel && <text id="tui-ultracode" fg={session.controls.ultracode ? colors.attention : colors.muted} height={1} flexShrink={0} wrapMode="none" truncate>{`Ultracode: ${session.controls.ultracode ? "on" : "off"} | F11 toggles | Claude Code plans many subagents per task, which uses more of your plan`}</text>}
         {mode === "compose" && session?.controls.modelId === "kupo" && <text fg={colors.muted} height={1} flexShrink={0}>{safe(`Kupo routing: ${kupoModes.find((mode) => mode.id === session.controls.kupoMode)?.name ?? "Legacy / choose a preference"} | F11 routing | Thinking: automatic | Context: dynamic / maximum per model`)}</text>}
         {mode === "compose" && continuedWork && <box flexDirection="column" border borderColor={colors.accent} padding={1} flexShrink={0}>
           <text fg={colors.accent}>{safe(`${continuedWork.source.title}: ${continuedWork.status} / one delegated task to its PR`)}</text>
@@ -1904,8 +1966,9 @@ function TuiKupoDecision({ decision, modelName }: { decision: NonNullable<Routin
 }
 type DecisionModelChoice = KupoDecisionModelsResponse["models"][number];
 /** Which model makes Kupo's routing decision. The highlighted choice's warning is read in full before Enter saves it. */
-function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, escape, provider, save }: {
-  sdk: MoguriSdk; settingsRevision: number | undefined; busy: boolean; escape: PickerEscape; provider: Snapshot["provider"] | undefined; save: (model: DecisionModelChoice | null) => void;
+function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, escape, provider, favorites, star, save }: {
+  sdk: MoguriSdk; settingsRevision: number | undefined; busy: boolean; escape: PickerEscape; provider: Snapshot["provider"] | undefined; favorites: readonly string[] | undefined;
+  star: (modelId: string, starred: boolean) => void; save: (model: DecisionModelChoice | null) => void;
 }) {
   const colors = React.useContext(ThemeContext);
   const [choices, setChoices] = useState<KupoDecisionModelsResponse | null>(null), [error, setError] = useState(""), [highlighted, setHighlighted] = useState<string | null>(null);
@@ -1918,21 +1981,22 @@ function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, escape, provider, 
   }, [sdk, settingsRevision]);
   const models = choices?.models ?? [], selectedId = choices?.selectedModelId ?? null, choice = models.find((model) => model.modelId === highlighted);
   const missing = choices && selectedId !== null && !models.some((model) => model.modelId === selectedId);
+  const shared = provider?.catalogue ? modelProviderChoices(provider.catalogue) : [];
   return <box flexDirection="column" flexGrow={1} padding={1}>
     <text fg={colors.accent} height={1} flexShrink={0}>Kupo decision model</text>
     <text fg={colors.muted} flexShrink={0}>This model only picks how Kupo answers, in every chat of this profile. It does not answer itself unless it is also in Kupo's pool.</text>
     {error && <text fg={colors.error} flexShrink={0}>{safe(error)}</text>}
     {missing && <text fg={colors.attention} flexShrink={0}>{safe(`The saved decision model ${selectedId} is not in this profile right now. Kupo stops rather than replace it; choose another one or Automatic.`)}</text>}
-    {!choices ? !error && <text fg={colors.muted}>Reading this profile's models...</text> : <TuiModelPicker id="tui-kupo-decision-models" busy={busy} escape={escape} initialKey={selectedId ?? ""}
+    {!choices ? !error && <text fg={colors.muted}>Reading this profile's models...</text> : <TuiModelPicker id="tui-kupo-decision-models" busy={busy} escape={escape} initialKey={selectedId ?? ""} favorites={favorites}
       pinned={[{ key: "", name: "Automatic", description: "Kupo picks a decision model from its own pool", current: selectedId === null }]}
       models={models.map((model) => {
         // A decision model that is not in the snapshot is searched by its own name, ID and location only.
         const info: ModelInfo = provider?.models.find((entry) => entry.id === model.modelId) ?? { id: model.modelId, name: model.name, contextWindow: 0, imageInput: false, source: model.location === "local" ? "local" : "hosted" };
-        const name = modelProviderName(info, provider?.catalogue);
+        const name = modelProviderName(info, provider?.catalogue), offerings = shared.find((entry) => entry.offerings.some((offering) => offering.modelId === model.modelId))?.offerings.length;
         return { key: model.modelId, name: `${model.name}${model.environments.length ? "" : " [unavailable]"}`, provider: name, model: info, current: selectedId === model.modelId,
-          description: model.environments.length ? `${model.location === "local" ? "Local, usually slower" : "Hosted"} / ready in ${model.environments.map(envLabel).join(", ")} / ${name}` : model.reason ?? "This model cannot decide for Kupo." };
+          description: model.environments.length ? `${model.location === "local" ? "Local, usually slower" : "Hosted"} / ready in ${model.environments.map(envLabel).join(", ")} / ${name}${offerings ? ` (one of ${offerings} providers)` : ""}` : model.reason ?? "This model cannot decide for Kupo." };
       })}
-      empty="This profile has no models."
+      empty="This profile has no models." onStar={star}
       onHighlight={(key) => setHighlighted(key || null)}
       onSelect={({ key }) => {
         const model = models.find((model) => model.modelId === key);
@@ -1941,7 +2005,7 @@ function TuiKupoDecisionPicker({ sdk, settingsRevision, busy, escape, provider, 
         save(model ?? null);
       }} />}
     {choice?.warning && <text id="tui-kupo-decision-warning" fg={colors.attention} flexShrink={0}>{safe(`[!] ${choice.warning.message}`)}</text>}
-    <text fg={colors.muted} height={1} flexShrink={0}>Enter saves for this profile. Esc returns without changing it.</text>
+    <text fg={colors.muted} flexShrink={0}>Enter saves for this profile. Esc returns without changing it. A model that several providers offer has one row per provider; Kupo decides with exactly the one you choose.</text>
   </box>;
 }
 type PickerEscape = React.RefObject<(() => boolean) | null>;
@@ -1949,18 +2013,18 @@ type PickerEscape = React.RefObject<(() => boolean) | null>;
  * A model list with a filter line. Typed characters go to the filter, arrows move over the models and skip the provider headings,
  * Enter chooses. `escape` lets the app's Esc handler clear a filter before it closes the list.
  */
-function TuiModelPicker({ id, pinned, models, actions, actionsLabel, initialKey = null, busy = false, escape, empty, onHighlight, onSelect }: {
-  id: string; pinned?: PickerChoice[]; models: PickerItem[]; actions?: PickerItem[]; actionsLabel?: string; initialKey?: string | null; busy?: boolean; escape: PickerEscape;
-  empty: string; onHighlight?: (key: string | null) => void; onSelect: (choice: PickerChoice) => void;
+function TuiModelPicker({ id, pinned, models, actions, actionsLabel, favorites, initialKey = null, busy = false, escape, empty, onHighlight, onSelect, onStar }: {
+  id: string; pinned?: PickerChoice[]; models: PickerItem[]; actions?: PickerItem[]; actionsLabel?: string; favorites?: readonly string[]; initialKey?: string | null; busy?: boolean; escape: PickerEscape;
+  empty: string; onHighlight?: (key: string | null) => void; onSelect: (choice: PickerChoice) => void; onStar?: (modelId: string, starred: boolean) => void;
 }) {
   const colors = React.useContext(ThemeContext), navigation = React.useContext(NavigationContext);
   const filter = useRef(""), cursor = useRef(initialKey);
   const [view, setView] = useState({ filter: "", cursor: initialKey });
-  const rowsFor = (text: string) => pickerRows({ pinned, models, actions, actionsLabel, filter: text });
-  const keyAt = (rows: ReturnType<typeof rowsFor>, index: number) => { const row = rows[index]; return row?.kind === "item" ? row.item.key : null; };
+  const rowsFor = (text: string) => pickerRows({ pinned, models, actions, actionsLabel, favorites, filter: text });
+  const keyAt = (rows: ReturnType<typeof rowsFor>, index: number) => { const row = rows[index]; return row?.kind === "item" ? rowId(row.item) : null; };
   const show = (text: string, key: string | null) => { filter.current = text; cursor.current = key; setView({ filter: text, cursor: key }); };
   const edit = (text: string) => { const rows = rowsFor(text); show(text, keyAt(rows, cursorIndex(rows, null))); };
-  const rows = rowsFor(view.filter), at = cursorIndex(rows, view.cursor), highlighted = keyAt(rows, at);
+  const rows = rowsFor(view.filter), at = cursorIndex(rows, view.cursor), shown = rows[at], highlighted = shown?.kind === "item" ? shown.item.key : null;
   useEffect(() => { onHighlight?.(highlighted); }, [highlighted]);
   useEffect(() => {
     escape.current = () => { if (!filter.current) return false; edit(""); return true; };
@@ -1972,8 +2036,17 @@ function TuiModelPicker({ id, pinned, models, actions, actionsLabel, initialKey 
     edit((filter.current + safe(new TextDecoder().decode(event.bytes)).replace(/[\r\n]/g, "")).slice(0, MODEL_FILTER_LENGTH));
   });
   useKeyboard((key) => {
-    if (key.defaultPrevented || navigation || busy || key.ctrl || key.meta || key.super) return;
+    if (key.defaultPrevented || navigation || busy || key.meta || key.super) return;
     const rows = rowsFor(filter.current), at = cursorIndex(rows, cursor.current);
+    if (key.ctrl) {
+      const row = rows[at];
+      if (key.name !== "t" || !onStar || row?.kind !== "item" || !row.item.modelId) return;
+      key.preventDefault();
+      // An unstarred model leaves the Starred group, so the cursor follows it to its provider's row.
+      if (row.item.section) show(filter.current, row.item.key);
+      onStar(row.item.modelId, !row.item.starred);
+      return;
+    }
     if (key.name === "up" || key.name === "down") {
       key.preventDefault(); show(filter.current, keyAt(rows, moveCursor(rows, at, (key.name === "up" ? -1 : 1) * (key.shift ? MODEL_FAST_STEP : 1))));
     } else if (["return", "kpenter", "linefeed"].includes(key.name)) {
@@ -1984,15 +2057,17 @@ function TuiModelPicker({ id, pinned, models, actions, actionsLabel, initialKey 
     else if (key.sequence.length === 1 && key.sequence >= " ") { key.preventDefault(); edit((filter.current + key.sequence).slice(0, MODEL_FILTER_LENGTH)); }
   });
   return <box flexDirection="column" flexGrow={1} minHeight={0}>
-    {(rows.length > 0 || view.filter) && <text id={`${id}-filter`} height={1} flexShrink={0} wrapMode="none" truncate fg={view.filter ? colors.foreground : colors.muted}>{view.filter ? safe(`Filter: ${view.filter}_  (Esc clears)`) : "Type to filter by model, provider or AI lab."}</text>}
+    {(rows.length > 0 || view.filter) && <text id={`${id}-filter`} height={1} flexShrink={0} wrapMode="none" truncate fg={view.filter ? colors.foreground : colors.muted}>{view.filter ? safe(`Filter: ${view.filter}_  (Esc clears)`) : `Type to filter by model, provider or AI lab.${onStar ? " Ctrl+T stars or unstars." : ""}`}</text>}
     {rows.length ? <ThemedSelect id={id} focused={false} flexGrow={1} selectedIndex={Math.max(0, at)} options={rows.map((row) => row.kind === "heading" ?
       { name: safe(`--- ${row.label} (${row.count}) ---`), description: "" } :
-      { name: safe(`${row.item.current ? "* " : "  "}${row.item.name}`), description: safe(`  ${row.item.description}`) })} /> :
+      { name: safe(`${row.item.current ? "* " : "  "}${row.item.name}${row.item.starred ? " [starred]" : ""}`), description: safe(`  ${row.item.description}`) })} /> :
       <text id={`${id}-empty`} fg={colors.muted} flexGrow={1}>{view.filter ? "No models match" : empty}</text>}
   </box>;
 }
 const MODEL_FILTER_LENGTH = 200, MODEL_FAST_STEP = 5;
-function TuiScheduleDialog({ sdk, editor, initial, lock, close }: { sdk: MoguriSdk; editor: DraftEditor; initial: "ask" | "schedule"; lock: (pending: boolean) => void; close: () => void }) {
+function TuiScheduleDialog({ sdk, editor, initial, limitReset, hours, lock, close }: {
+  sdk: MoguriSdk; editor: DraftEditor; initial: "ask" | "schedule"; limitReset: string | null; hours: ClockHours; lock: (pending: boolean) => void; close: () => void;
+}) {
   const colors = React.useContext(ThemeContext);
   const [phase, setPhase] = useState<"ask" | "schedule" | "custom" | "occurrence">(initial), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const pending = useRef(false);
@@ -2028,8 +2103,11 @@ function TuiScheduleDialog({ sdk, editor, initial, lock, close }: { sdk: MoguriS
         { name: "Schedule; don't ask again", value: "schedule:remember", description: "Always open scheduling for idle Hold" },
       ]} onSelect={(_, option) => { if (!option) return; const [choice, memory] = String(option.value).split(":"); if (choice === "send" || choice === "schedule") void act(choice, memory === "remember"); }} /> :
       phase === "schedule" ? <ThemedSelect focused flexGrow={1} options={[...[5, 10, 30, 60].map((minutes) => ({ name: `${minutes} minutes`, value: String(minutes), description: "Send once after this delay, including after restart" })),
-        { name: "Custom local date and time", value: "custom", description: "Review the exact timezone and UTC occurrence" }]}
-        onSelect={(_, option) => { if (!option) return; if (option.value === "custom") setPhase("custom"); else void act("schedule", false, { kind: "delay", minutes: Number(option.value), timeZone: zone }); }} /> :
+        { name: "Custom local date and time", value: "custom", description: "Review the exact timezone and UTC occurrence" },
+        ...(limitReset ? [{ name: `When the usage limit resets / ${formatDayTime(limitReset, { hours })}`, value: "limit-reset", description: "Send once at the reset this chat's plan reported, including after restart" }] : [])]}
+        onSelect={(_, option) => { if (!option) return; if (option.value === "custom") setPhase("custom");
+          else if (option.value === "limit-reset") { if (limitReset) void act("schedule", false, { kind: "at", at: limitReset, timeZone: zone, ...scheduleLocalTime(Date.parse(limitReset), zone) }); }
+          else void act("schedule", false, { kind: "delay", minutes: Number(option.value), timeZone: zone }); }} /> :
       phase === "custom" ? <><text fg={colors.muted} height={2}>Local date/time: YYYY-MM-DDTHH:mm. Enter reviews its exact UTC occurrence.</text>
         <ThemedInput focused value={local} onInput={setLocal} onSubmit={(text) => {
           try { setChoices(scheduleLocalChoices(text, zone)); setPhase("occurrence"); setError(""); }
