@@ -55,6 +55,47 @@ decides which offerings a profile lists. `*` marks the current model. Read-only
 runtime checks keep their own "Runtime checks" group after the models. The
 grouping and cursor rules are pure functions in `apps/tui/src/model-picker.ts`.
 
+Protocol 141 (D125) adds four things to these screens:
+
+- **Starred models.** Ctrl+T stars or unstars the highlighted model in both
+  model lists (`sdk.models.setFavorite`). A star is one `ModelInfo.id`, so the
+  same model from two providers is starred separately. With a blank filter a
+  "Starred" group comes first and each starred model also stays under its
+  provider; a typed filter keeps one ranked list. `[starred]` marks a starred
+  row. Unstarring from the Starred group moves the highlight to the model's
+  provider row. A star selects nothing and changes no permission.
+- **One model, several providers.** The service now lists every usable
+  offering, so such a model has one row per provider and each is selected by
+  its own ID. The Kupo decision model list says "one of N providers" on those
+  rows, and Kupo decides with exactly the chosen one. `/settings`, Model
+  providers, lists the models that two or more enabled providers offer
+  (`modelProviderChoices`) and Enter sets the preferred provider
+  (`sdk.models.selectSource`): the one Kupo and `/model` use when a model is
+  named without a provider. That change invalidates saved approvals, as the
+  screen says. Kupo's pool itself has no TUI editor; it names offerings by ID
+  in the settings JSON or with `/kupo`.
+- **Ultracode.** In a chat whose model has `ModelInfo.ultracode` (Claude Code
+  agent models), a line above the composer shows "Ultracode: on|off" and F11
+  toggles it with `sdk.sessions.ultracode`, or queues the `ultracode` control
+  while a turn runs. `/ultracode [on|off]` is the SDK's slash form. Other
+  models show no toggle. Ultracode plans many subagents per task and uses more
+  of the plan; the line says so.
+- **Limit reset.** A chat that a usage limit stopped shows the SDK's
+  description of the limit, with its reset time, above the composer. F10 (or
+  a click) opens the choices: continue automatically at reset
+  (`sdk.sessions.setContinueAtReset`, this chat only, overriding the profile
+  setting), do not continue automatically, continue all at reset
+  (`sdk.sessions.continueAllAtReset`, which reports the chats it skipped and
+  why), and continue now. When the limit cannot continue by itself the first
+  choice shows the SDK's reason. F10 keeps retrying a failed model request
+  when one is shown; `/interrupted at-reset ID [off]` and
+  `/interrupted at-reset all` do the same as text. While `limitResetFor`
+  reports a reset still ahead, the schedule dialog (hold a prompt with
+  Cmd/Ctrl+Enter) offers "When the usage limit resets" as its last choice, an
+  ordinary scheduled prompt at that time. Only harnesses that report a limit
+  get this: per the SDK, ACP agents report none and GitHub Copilot and ChatGPT
+  failures carry no reset time.
+
 Kupo's decision model (D115) is chosen from F11 in a chat that uses Kupo, or
 from `/settings`; `/kupo decision [MODEL_ID|auto]` does the same as text. The
 picker lists what `sdk.routing.decisionModels()` returns, says why a model

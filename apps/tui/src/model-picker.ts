@@ -1,4 +1,4 @@
-import { agentHarnessOf, agentHarnessProduct, hostedProvider, isAgentHarnessModel, searchModels, wordMatch, type ModelCatalogue, type ModelInfo } from "@moguri-dev/sdk";
+import { agentHarnessOf, agentHarnessProduct, hostedProvider, isAgentHarnessModel, searchModels, starredModelGroups, wordMatch, type ModelCatalogue, type ModelInfo } from "@moguri-dev/sdk";
 
 /** One row a model picker can choose. `key` is unique within the picker. */
 export interface PickerChoice {
@@ -6,6 +6,11 @@ export interface PickerChoice {
   name: string;
   description: string;
   current?: boolean;
+  /** Set on the rows `pickerRows` builds from a model: the `ModelInfo.id` a star belongs to, and whether it is starred. */
+  modelId?: string;
+  starred?: boolean;
+  /** Set on a model's second row in the Starred group, so both rows can be highlighted separately. */
+  section?: "starred";
 }
 /** A choice the filter can search: its model, and the provider name it is grouped under. */
 export interface PickerItem extends PickerChoice {
@@ -48,21 +53,30 @@ export function groupedRows<T>(groups: readonly PickerGroup<T>[]): PickerRow<T>[
 const ranked = (items: readonly PickerItem[], query: string) =>
   searchModels(items.map((item) => ({ ...item.model, item })), query, (entry) => entry.item.provider).map((entry) => entry.item);
 
+export const STARRED_LABEL = "Starred";
+
 /**
- * The rows of a model picker. A blank filter lists the pinned rows, then the models under a heading per provider, then the actions
- * under their own heading. Any other filter lists the matches without headings, best match first.
+ * The rows of a model picker. A blank filter lists the pinned rows, then the starred models, then every model under a heading per
+ * provider (a starred model is in both), then the actions under their own heading. Any other filter lists the matches without
+ * headings, best match first. `favorites` holds the starred `ModelInfo.id` values; one ID is one provider's offering.
  */
-export function pickerRows({ pinned = [], models, actions = [], actionsLabel = "", filter }: {
-  pinned?: readonly PickerChoice[]; models: readonly PickerItem[]; actions?: readonly PickerItem[]; actionsLabel?: string; filter: string;
+export function pickerRows({ pinned = [], models, actions = [], actionsLabel = "", favorites = [], filter }: {
+  pinned?: readonly PickerChoice[]; models: readonly PickerItem[]; actions?: readonly PickerItem[]; actionsLabel?: string; favorites?: readonly string[]; filter: string;
 }): PickerRow<PickerChoice>[] {
   const item = (item: PickerChoice): PickerRow<PickerChoice> => ({ kind: "item", item });
-  if (filter.trim()) return [...pinned.filter((entry) => wordMatch(filter, entry.name)), ...ranked(models, filter), ...ranked(actions, filter)].map(item);
-  return [...pinned.map(item), ...groupedRows<PickerChoice>([...groupByProvider(models, (entry) => entry.provider), { label: actionsLabel, items: [...actions] }])];
+  const starred = new Set(favorites), marked = models.map((entry): PickerItem => ({ ...entry, modelId: entry.model.id, starred: starred.has(entry.model.id) }));
+  if (filter.trim()) return [...pinned.filter((entry) => wordMatch(filter, entry.name)), ...ranked(marked, filter), ...ranked(actions, filter)].map(item);
+  const first = starredModelGroups(marked.map((entry) => ({ id: entry.model.id, providerId: entry.model.providerId, entry })), favorites).starred
+    .map(({ entry }): PickerItem => ({ ...entry, section: "starred" }));
+  return [...pinned.map(item), ...groupedRows<PickerChoice>([{ label: STARRED_LABEL, items: first }, ...groupByProvider(marked, (entry) => entry.provider), { label: actionsLabel, items: [...actions] }])];
 }
 
-/** The index of the item row with this key, else the first item row, else -1 when nothing can be selected. */
+/** What the cursor remembers for a row: its key, kept apart for a model's second row in the Starred group. */
+export const rowId = (choice: PickerChoice): string => choice.section ? `\u0000${choice.section}\u0000${choice.key}` : choice.key;
+
+/** The index of the item row with this `rowId`, else the first item row, else -1 when nothing can be selected. */
 export function cursorIndex(rows: readonly PickerRow<PickerChoice>[], key: string | null): number {
-  const exact = key === null ? -1 : rows.findIndex((row) => row.kind === "item" && row.item.key === key);
+  const exact = key === null ? -1 : rows.findIndex((row) => row.kind === "item" && rowId(row.item) === key);
   return exact >= 0 ? exact : rows.findIndex((row) => row.kind === "item");
 }
 
