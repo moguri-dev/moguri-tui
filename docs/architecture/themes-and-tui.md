@@ -119,6 +119,8 @@ Protocol 141 (D125) adds four things to these screens:
   prompt (both fill the command line with `/external note|prompt ID` so the
   text is written there), withdraw a queued note, stop a background session
   and take the session over as a copy in a new chat (`sdk.external.adopt`).
+  Stop and take over ask once more, with "Do not stop" or "Do not take over"
+  as the first choice.
   An action that is not possible stays listed with the SDK's reason. Every
   other form (`on`, `off`, `refresh`, `show ID`, `allow`, `deny`, `hook
   status|install|remove`) goes to the SDK's `executeExternalCommand`; a hook

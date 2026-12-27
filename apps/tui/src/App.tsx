@@ -194,7 +194,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "accounts" | "review-run" | "review-model";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -286,6 +286,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   useEffect(() => { setFollowTranscript(true); }, [client, selectedId]);
   const [projectPath, setProjectPath] = useState("");
   const [startupCommand, setStartupCommand] = useState("");
+  const [externalConfirm, setExternalConfirm] = useState<"stop" | "adopt">("stop");
   const [externalTarget, setExternalTarget] = useState<string | null>(null), [reviewPreview, setReviewPreview] = useState<ReviewPreview | null>(null);
   const [settingsText, setSettingsText] = useState("");
   const settingsRevision = useRef(0);
@@ -330,7 +331,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const external = snapshot?.external, externalOn = snapshot ? externalSessionsEnabled(snapshot.settings.values) : false;
   const externalSession = external?.sessions.find((entry) => entry.id === externalTarget), externalRequest = external?.approvals.find((entry) => entry.id === externalTarget && entry.status === "waiting");
   useEffect(() => { if ((mode === "limit-reset" || mode === "limit-model") && !limit) setMode("compose"); }, [mode, limit]);
-  useEffect(() => { if (mode === "external-session" && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
+  useEffect(() => { if ((mode === "external-session" || mode === "external-confirm") && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
   useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); }, [mode]);
   const fillCommand = (text: string) => { if (editor) editor.edit(text); else setStartupCommand(text); setMode("compose"); };
   const openReviewRun = async (target: "local" | "pull-request") => {
@@ -1701,11 +1702,27 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               if (row.reason) { setNotice(`${row.reason} Nothing was done.`, true); return; }
               if (row.value === "note" || row.value === "prompt") fillCommand(`/external ${row.value} ${externalSession.id} `);
               else if (row.value === "show") show(await executeExternalCommand(client, `show ${externalSession.id}`));
-              else if (row.value === "stop") { await client.external.stop(externalSession.id); setNotice("Asked Claude Code to stop that background session."); setMode("external"); }
-              else if (row.value === "adopt") { const result = await client.external.adopt(externalSession.id); if (result.id) await chooseSession(result.id); else setMode("compose"); setNotice("Took the session over as a copy in this chat. The external session's history is untouched."); }
+              else if (row.value === "stop" || row.value === "adopt") { setExternalConfirm(row.value); setMode("external-confirm"); }
               else if (row.value.startsWith("withdraw:")) { await client.external.withdrawNote(row.value.slice("withdraw:".length)); setNotice("Withdrew that note. Claude never read it."); }
             }); }} />
-          <text fg={colors.muted} height={1} flexShrink={0}>Enter chooses. A note or a prompt fills the command line so you write its text. Esc returns.</text></box> :
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter chooses. A note or a prompt fills the command line so you write its text. Stop and take over ask once more. Esc returns.</text></box> :
+        mode === "external-confirm" && externalSession ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>{safe(`${externalConfirm === "stop" ? "Stop" : "Take over"} external session / ${externalSessionTitle(externalSession)}`)}</text>
+          <text fg={colors.muted} flexShrink={0}>{safe(externalConfirm === "stop" ? `Claude Code stops this background session in ${externalSession.cwd}. Work it has not finished stays unfinished.`
+            : `A new Moguri chat on the Claude Agent harness continues a copy of this session in ${externalSession.cwd}. The external session's history is untouched, and the new chat follows Moguri's budget and approval rules.`)}</text>
+          <ThemedSelect key="tui-external-confirm" id="tui-external-confirm" focused flexGrow={1} options={[
+            { name: externalConfirm === "stop" ? "Do not stop" : "Do not take over", value: "return", description: "Changes nothing" },
+            externalConfirm === "stop" ? { name: "Stop this background session", value: "confirm", description: "Runs Claude Code's own stop for it" }
+              : { name: "Take over in a new Moguri chat", value: "confirm", description: "Starts the new chat and opens it" },
+          ]} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value !== "confirm") { setMode("external-session"); return; }
+            const reason = client.external.actions(externalSession.id)?.[externalConfirm].reason;
+            if (reason) { setMode("external-session"); throw new Error(`${reason} Nothing was done.`); }
+            if (externalConfirm === "stop") { await client.external.stop(externalSession.id); setNotice("Asked Claude Code to stop that background session."); setMode("external"); return; }
+            const result = await client.external.adopt(externalSession.id); if (result.id) await chooseSession(result.id); else setMode("compose");
+            setNotice("Took the session over as a copy in this chat. The external session's history is untouched.");
+          }); }} />
+          <text fg={colors.muted} height={1} flexShrink={0}>Enter chooses. Esc returns without doing it.</text></box> :
         mode === "model-providers" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Preferred provider per model</text>
           <text fg={colors.muted} flexShrink={0}>The provider Kupo and /model use when a model is named without one. Every provider's offering stays selectable in /models and in Kupo's settings by its own ID. Changing this invalidates saved approvals.</text>

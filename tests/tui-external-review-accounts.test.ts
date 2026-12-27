@@ -97,7 +97,7 @@ test("account and limit rows never offer what the SDK does not", () => {
   assert.equal(reviewStartRefusal({ ...preview, modelId: "generated-a", missing: ["work-item"] }), null);
 });
 
-test("/external answers one request, withdraws a note, stops, takes over and fills a note command", { timeout: ciTime(40_000) }, async () => {
+test("/external answers one request, withdraws a note, stops and takes over only after a second confirmation and fills a note command", { timeout: ciTime(40_000) }, async () => {
   const fixture = await setupFixture({ exposeModels: true, responseMode: "text" });
   const sdk = await new MoguriSdk(fixture.service.connection).ready();
   const scenario = { answered: false, note: true, on: true }, calls: unknown[][] = [], projectId = fixture.session().projectId;
@@ -139,12 +139,34 @@ test("/external answers one request, withdraws a note, stops, takes over and fil
     await shows("Withdrew that note. Claude never read it.");
     assert.deepEqual(calls.at(-1), ["withdraw", "generated-note-1"]);
     terminal.mockInput.pressArrow("up"); terminal.mockInput.pressArrow("up"); terminal.mockInput.pressEnter();
+    await shows("Stop external session / Generated refactor");
+    assert.match(pane(terminal), /▶ Do not stop Changes nothing Stop this background session/, "the safe choice is first and highlighted");
+    terminal.mockInput.pressEnter();
+    await shows("A note or a prompt fills the command line");
+    assert.equal(calls.length, 2, "declining stops nothing");
+    down(terminal, 2); terminal.mockInput.pressEnter();
+    await shows("Stop external session / Generated refactor");
+    terminal.mockInput.pressEscape(); await shows("Write a prompt...");
+    assert.equal(calls.length, 2, "Esc stops nothing");
+    await open(); terminal.mockInput.pressEnter();
+    await shows("External session / Generated refactor");
+    down(terminal, 2); terminal.mockInput.pressEnter();
+    await shows("Stop external session / Generated refactor");
+    down(terminal, 1); terminal.mockInput.pressEnter();
     await shows("Asked Claude Code to stop that background session.");
     assert.deepEqual(calls.at(-1), ["stop", "generated-external-1"]);
 
     terminal.mockInput.pressEnter();
     await shows("External session / Generated refactor");
     down(terminal, 3); terminal.mockInput.pressEnter();
+    await shows("Take over external session / Generated refactor");
+    assert.match(pane(terminal), /▶ Do not take over Changes nothing Take over in a new Moguri chat/);
+    terminal.mockInput.pressEnter();
+    await shows("A note or a prompt fills the command line");
+    assert.equal(calls.length, 3, "declining takes nothing over");
+    down(terminal, 3); terminal.mockInput.pressEnter();
+    await shows("Take over external session / Generated refactor");
+    down(terminal, 1); terminal.mockInput.pressEnter();
     await shows("Took the session over as a copy in this chat.");
     assert.deepEqual(calls.at(-1), ["adopt", "generated-external-1"]);
 
