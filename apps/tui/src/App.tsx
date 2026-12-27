@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useKeyboard, usePaste, useRenderer, useTerminalDimensions, type InputProps, type SelectProps } from "@opentui/react";
-import { claudeUpdateNotice, ClientError, executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewPreviewSummary, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
+import { claudeUpdateNotice, ClientError, executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewNoteLocation, reviewPreviewSummary, reviewPullRequestLine, activeReviewRun, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
 import { CliRenderEvents, SyntaxStyle, TextRenderable, type BoxOptions, type CliRendererFrameEvent, type InputRenderable, type TextareaRenderable, type MarkdownOptions, type ScrollBoxRenderable } from "@opentui/core";
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,6 +11,8 @@ import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvi
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { claudeCodeStatus, claudeCodeSummary, claudeUpdateOutcome, claudeUpdateRefusal, CLAUDE_UPDATE_UNLISTED } from "../../cli/src/claude-code.ts";
 import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
+import { pullRequestNumber, reviewProject } from "../../cli/src/review.ts";
+import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewRows, pullReviewText, sendableNotes, type PullReview } from "./pull-review.ts";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
@@ -195,7 +197,8 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "claude-code" | "claude-code-confirm";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm";
+const pullReviewModes: Mode[] = ["pull-review", "pull-review-note", "pull-review-files", "review-run", "review-model"];
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -289,6 +292,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const [startupCommand, setStartupCommand] = useState("");
   const [externalConfirm, setExternalConfirm] = useState<"stop" | "adopt">("stop");
   const [externalTarget, setExternalTarget] = useState<string | null>(null), [reviewPreview, setReviewPreview] = useState<ReviewPreview | null>(null);
+  const [pullReview, setPullReview] = useState<PullReview | null>(null), reviewPending = useRef(false), reviewText = useRef<ScrollBoxRenderable>(null);
   const [settingsText, setSettingsText] = useState("");
   const settingsRevision = useRef(0);
   const [capabilityOutput, setCapabilityOutput] = useState("");
@@ -333,7 +337,10 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const externalSession = external?.sessions.find((entry) => entry.id === externalTarget), externalRequest = external?.approvals.find((entry) => entry.id === externalTarget && entry.status === "waiting");
   useEffect(() => { if ((mode === "limit-reset" || mode === "limit-model") && !limit) setMode("compose"); }, [mode, limit]);
   useEffect(() => { if ((mode === "external-session" || mode === "external-confirm") && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
-  useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); }, [mode]);
+  useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); if (!pullReviewModes.includes(mode)) setPullReview(null); }, [mode]);
+  const pullNotes = pullReview ? client.review.pullRequest.notes(pullReview.projectId, pullReview.number) : [], pullRuns = pullReview ? client.review.pullRequest.runs(pullReview.projectId, pullReview.number) : [];
+  const pullNote = pullNotes.find((note) => note.id === pullReview?.noteId);
+  useEffect(() => { if (mode === "pull-review-note" && !pullNote) setMode("pull-review"); }, [mode, pullNote]);
   const claudeCode = claudeCodeStatus(snapshot), claudeLastUpdate = claudeCode.installation?.update.last, claudeKnown = Boolean(claudeCode.installation);
   const claudeAnnounced = useRef<{ client: MoguriClient; at: string | null } | null>(null);
   useEffect(() => {
@@ -361,7 +368,47 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const fillCommand = (text: string) => { if (editor) editor.edit(text); else setStartupCommand(text); setMode("compose"); };
   const openReviewRun = async (target: "local" | "pull-request") => {
     if (!session) throw new Error("Choose a chat before reviewing its change. Nothing was sent.");
-    setReviewPreview(await client.review.preview(session.id, target)); setMode("review-run");
+    const preview = await client.review.preview(session.id, target);
+    setPullReview(null); setReviewPreview(preview); setMode("review-run");
+  };
+  /** Runs one GitHub read or review command at a time. `current` is false once the user went to another screen meanwhile. */
+  const reviewAction = async (doing: string, action: (current: () => boolean) => Promise<void>) => {
+    if (reviewPending.current) return;
+    const epoch = navigationEpoch.current;
+    reviewPending.current = true; setNotice(doing);
+    try { await action(() => navigationEpoch.current === epoch); }
+    finally { reviewPending.current = false; storeNotice((value) => value?.text === doing ? null : value); }
+  };
+  const openPullReview = (projectId: string, number: number) => reviewAction(`Reading pull request #${number} from GitHub...`, async (current) => {
+    const { pullRequest: state } = await client.review.pullRequest.list(projectId, number);
+    if (!state) throw new Error("The service did not report this pull request's state. Restart it on the installed version; nothing was sent.");
+    if (!current()) { setNotice(`Pull request #${number} was read after you left. /review-notes pr opens it again.`); return; }
+    setReviewPreview(null); setPullReview({ projectId, number, state, files: [], picked: [], noteId: null }); setMode("pull-review");
+  });
+  const openPullFiles = async (target: PullReview, current: () => boolean) => {
+    const { files } = await client.review.pullRequest.diff(target.projectId, target.number);
+    if (!current()) return;
+    setPullReview({ ...target, files, picked: target.picked.filter((path) => files.some((file) => file.path === path)) }); setMode("pull-review-files");
+  };
+  const previewPullReview = (target: PullReview, paths?: string[]) => reviewAction("Reading what a review would send. No model is called.", async (current) => {
+    try {
+      const preview = await client.review.pullRequest.preview(target.projectId, target.number, paths);
+      if (!current()) return;
+      const { paths: _previous, ...rest } = target;
+      setPullReview({ ...rest, ...(paths ? { paths } : {}), state: preview.pullRequest ?? target.state }); setReviewPreview(preview); setMode("review-run");
+    } catch (error) {
+      if (paths || !(error instanceof ClientError) || error.code !== "review_diff_limit" || !current()) throw error;
+      await openPullFiles(target, current); setNotice(error.message, true);
+    }
+  });
+  const pullChat = (sessionId: string) => { const chat = snapshot?.sessions.find((entry) => entry.id === sessionId); return { title: chat ? sessionTitle(chat) : `chat ${sessionShortId(sessionId)}`, running: Boolean(chat?.turnId) }; };
+  const sendPullNotes = async (target: PullReview, value: string, noteIds: string[]) => {
+    const [delivery, sessionId] = [value.slice(0, 5), value.slice(6)];
+    if (delivery !== "queue" && delivery !== "steer" || !sessionId) throw new Error("That chat is no longer listed. Nothing was sent.");
+    await reviewAction("Sending the notes...", async () => {
+      await client.review.pullRequest.send(target.projectId, target.number, { sessionId, noteIds, delivery });
+      setNotice(`Sent ${noteIds.length} review note${noteIds.length === 1 ? "" : "s"} to ${pullChat(sessionId).title} as one prompt.`);
+    });
   };
   githubOwner.current = JSON.stringify([client.profileId, session?.id, session?.projectId, session?.workspaceId, session?.controls.env]);
   const taskProgress = useTaskProgress(client, session, status === "connected");
@@ -891,6 +938,19 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       await consumed();
       return;
     }
+    const pullArgument = name === "/review-notes" ? /^pr(?:\s+(.*))?$/s.exec(argument) : null;
+    if (pullArgument) {
+      if (held) throw new Error("A pull request is reviewed only from an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      const words = (pullArgument[1] ?? "").split(/\s+/).filter(Boolean), number = words.pop(), named = words.join(" ") || session?.projectId;
+      if (!number) throw new Error("Use /review-notes pr [PROJECT] NUMBER. PROJECT is a project's name or ID; without it this chat's project is used.");
+      const pull = pullRequestNumber(number);
+      if (!named) throw new Error("This is not a project's chat. Use /review-notes pr PROJECT NUMBER with the project's name or ID. Nothing was read.");
+      const projectId = reviewProject(snapshot, named);
+      await openPullReview(projectId, pull);
+      await consumed();
+      return;
+    }
     if (name === "/automations") {
       if (held) throw new Error("Automation actions need an explicit unheld command. Held input was not executed.");
       requireNavigation();
@@ -1177,6 +1237,11 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (mode === "compose" && !key.ctrl && !key.meta && !key.super && !key.shift && ["pageup", "pagedown"].includes(key.name) && transcript.current) {
       key.preventDefault(); key.stopPropagation(); setFollowTranscript(false);
       transcript.current.scrollBy((key.name === "pageup" ? -1 : 1) * Math.max(1, transcript.current.viewport.height - 2));
+      return;
+    }
+    if (["review-run", "pull-review", "pull-review-note"].includes(mode) && !key.ctrl && !key.meta && !key.super && !key.shift && ["pageup", "pagedown"].includes(key.name) && reviewText.current) {
+      key.preventDefault(); key.stopPropagation();
+      reviewText.current.scrollBy((key.name === "pageup" ? -1 : 1) * Math.max(1, reviewText.current.viewport.height - 1));
       return;
     }
     if (key.name === "f1") { key.preventDefault(); if (update) setMode("update"); else setNotice("No downloaded update is waiting."); return; }
@@ -1663,7 +1728,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             }); }} /></box> :
         mode === "review-model" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Review model</text>
-          <text fg={colors.muted} flexShrink={0}>The review agent is one direct request without tools over a chat's change. It has no default, and an agent harness or Kupo cannot be the reviewer. No other model is used when this one is unavailable.</text>
+          <text fg={colors.muted} flexShrink={0}>The review agent is one direct request without tools over a change. It has no default, and an agent harness or Kupo cannot be the reviewer. No other model is used when this one is unavailable.</text>
           <TuiModelPicker id="tui-review-models" escape={pickerEscape} favorites={snapshot?.settings.values.favoriteModels} empty="No hosted or local model is available."
             initialKey={snapshot?.settings.values.review?.model ? `review-model:${snapshot.settings.values.review.model}` : "review-model-none"}
             onStar={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }}
@@ -1677,25 +1742,84 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               const modelId = choice.key === "review-model-none" ? null : choice.key.slice("review-model:".length);
               await client.settings.update({ ...current.values, review: { ...current.values.review, model: modelId } }, current.revision);
               setNotice(modelId ? `The review agent now uses ${modelName(modelId)}.` : "No review model is set; a review cannot start.");
-              if (reviewPreview && session) await openReviewRun(reviewPreview.target.kind); else setMode("settings");
+              if (reviewPreview && pullReview) await previewPullReview(pullReview, pullReview.paths);
+              else if (reviewPreview && session) await openReviewRun(reviewPreview.target.kind); else setMode("settings");
             }); }} /></box> :
-        mode === "review-run" && reviewPreview && session ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
-          <text fg={colors.accent} height={1} flexShrink={0}>Review this change / confirm what is sent and its cost</text>
-          <scrollbox flexGrow={1}><text fg={colors.foreground}>{safe(reviewPreviewSummary(reviewPreview))}</text></scrollbox>
+        mode === "review-run" && reviewPreview && (pullReview || session) ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Review this {pullReview ? "pull request" : "change"} / confirm what is sent and its cost</text>
+          <scrollbox ref={reviewText} flexGrow={1} minHeight={0}><text fg={colors.foreground}>{safe(reviewPreviewSummary(reviewPreview))}</text></scrollbox>
           <ThemedSelect key="tui-review-run" id="tui-review-run" focused height={8} flexShrink={0} options={[
             { name: "Do not start", value: "return", description: "Nothing is sent" },
             { name: reviewStartRefusal(reviewPreview) ? "Start the review [needs a review model]" : "Start the review with this input and cost", value: "start", description: "One direct model request without tools; its findings become notes and are advice, never an approval" },
             { name: "Choose the review model", value: "model", description: reviewPreview.modelId ? `Now ${modelName(reviewPreview.modelId)}` : "None is set" },
+            ...(pullReview ? [{ name: "Read the preview again", value: "again", description: "For a pull request that has newer commits. No model call." }] : []),
           ]} onSelect={(_, option) => { void perform(async () => {
             if (option?.value === "model") { setMode("review-model"); return; }
+            if (option?.value === "again" && pullReview) { await previewPullReview(pullReview, pullReview.paths); return; }
             if (option?.value === "start") {
               const refusal = reviewStartRefusal(reviewPreview); if (refusal) throw new Error(refusal);
+              if (pullReview) {
+                await reviewAction("Starting the review...", async (current) => {
+                  await client.review.pullRequest.start(pullReview.projectId, pullReview.number, reviewPreview, pullReview.paths);
+                  if (current()) { setReviewPreview(null); setMode("pull-review"); }
+                  setNotice(`The review started on ${modelName(reviewPreview.modelId ?? "")}. Its findings appear here as notes; nothing is posted to GitHub.`);
+                });
+                return;
+              }
+              if (!session) throw new Error("The original chat was removed. Nothing was sent.");
               await client.review.start(session.id, reviewPreview);
               setNotice(`The review started on ${modelName(reviewPreview.modelId ?? "")}. /review-notes shows its findings; /review-notes stop stops it.`);
             }
-            setReviewPreview(null); setMode("compose");
+            setReviewPreview(null); setMode(pullReview ? "pull-review" : "compose");
           }); }} />
-          <text fg={colors.muted} height={2} flexShrink={0}>A change, work item or rule that differs from this preview is refused, not reviewed. The run counts against this chat's budget. Esc returns without starting.</text></box> :
+          <text fg={colors.muted} height={2} flexShrink={0}>A change, work item or rule that differs from this preview is refused, not reviewed. The run counts against {pullReview ? "this profile's and the global budget" : "this chat's budget"}. PgUp/PgDn scroll. Esc returns without starting.</text></box> :
+        mode === "pull-review" && pullReview ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={pullReview.state.state === "unknown" ? colors.error : colors.accent} flexShrink={0}>{safe(reviewPullRequestLine(pullReview.state))}</text>
+          <scrollbox ref={reviewText} flexGrow={1} flexBasis={0} minHeight={0}><text fg={colors.foreground}>{safe(pullReviewText(pullNotes, pullRuns, pullReview.state))}</text></scrollbox>
+          <ThemedSelect key="tui-pull-review" id="tui-pull-review" focused flexGrow={2} flexBasis={0} minHeight={0} options={pullReviewRows(pullNotes, pullRuns, pullReview.state, pullChat).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const value = String(option?.value ?? ""), row = pullReviewRows(pullNotes, pullRuns, pullReview.state, pullChat).find((entry) => entry.value === value);
+              if (!row) throw new Error("That entry is no longer listed. Nothing was changed.");
+              if (row.reason) { setNotice(row.reason, true); return; }
+              if (value === "return") setMode("compose");
+              else if (value === "preview") await previewPullReview(pullReview);
+              else if (value === "files") await reviewAction("Reading the changed files...", (current) => openPullFiles(pullReview, current));
+              else if (value === "refresh") await openPullReview(pullReview.projectId, pullReview.number);
+              else if (value === "stop") {
+                const running = pullRuns.find(activeReviewRun); if (!running) throw new Error("No review of this pull request is running.");
+                await reviewAction("Stopping the review...", async () => { await client.review.stop(running.id); setNotice("The review was stopped. Its findings so far were not recorded."); });
+              } else if (value.startsWith("note:")) { setPullReview({ ...pullReview, noteId: value.slice("note:".length) }); setMode("pull-review-note"); }
+              else await sendPullNotes(pullReview, value, sendableNotes(pullNotes));
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter chooses. Findings are advice, never an approval; nothing is posted to GitHub. PgUp/PgDn scroll the text. Esc returns.</text></box> :
+        mode === "pull-review-note" && pullReview && pullNote ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} flexShrink={0}>{safe(`[${pullNote.state}] ${reviewNoteLocation(pullNote)}${pullNote.severity ? ` / ${pullNote.severity}` : ""}`)}</text>
+          <scrollbox ref={reviewText} flexGrow={1} minHeight={0}><text fg={colors.foreground}>{safe(pullReviewNoteText(pullNote, pullChat))}</text></scrollbox>
+          <ThemedSelect key="tui-pull-review-note" id="tui-pull-review-note" focused height={8} flexShrink={0} options={pullReviewNoteRows(pullNote, pullReview.state, pullChat).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const value = String(option?.value ?? ""), row = pullReviewNoteRows(pullNote, pullReview.state, pullChat).find((entry) => entry.value === value), { projectId, number } = pullReview, where = reviewNoteLocation(pullNote);
+              if (!row) throw new Error("That entry is no longer listed. Nothing was changed.");
+              if (row.reason) { setNotice(row.reason, true); return; }
+              if (value.startsWith("queue:") || value.startsWith("steer:")) await sendPullNotes(pullReview, value, [pullNote.id]);
+              else if (value === "resolve" || value === "reopen") { await client.review.pullRequest.resolve(projectId, number, pullNote.id, value === "resolve"); setNotice(`${value === "resolve" ? "Resolved" : "Reopened"} the note on ${where}.`); }
+              else if (value === "remove") { await client.review.pullRequest.remove(projectId, number, pullNote.id); setNotice(`Removed the note on ${where}.`); }
+              setMode("pull-review");
+            }); }} />
+          <text fg={colors.muted} height={1} flexShrink={0}>Enter chooses. PgUp/PgDn scroll the note. Esc returns to the chat.</text></box> :
+        mode === "pull-review-files" && pullReview ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} flexShrink={0}>{safe(`Files of pull request #${pullReview.number} / pick what the reviewer reads`)}</text>
+          <ThemedSelect key="tui-pull-review-files" id="tui-pull-review-files" focused flexGrow={1} options={pullReviewFileRows(pullReview.files, pullReview.picked).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const value = String(option?.value ?? "");
+              if (value.startsWith("file:")) {
+                const path = value.slice("file:".length);
+                setPullReview((review) => review && { ...review, picked: review.picked.includes(path) ? review.picked.filter((entry) => entry !== path) : [...review.picked, path] });
+              } else if (value === "preview") {
+                if (!pullReview.picked.length) { setNotice("Pick at least one file first. Nothing was read.", true); return; }
+                await previewPullReview(pullReview, pullReview.picked);
+              } else setMode("pull-review");
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter picks or drops a file. Files left out are named in the preview and to the reviewer. Esc returns to the chat.</text></box> :
         mode === "accounts" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Agent accounts and their usage</text>
           <text fg={colors.muted} flexShrink={0}>* is the account new turns use; a running turn keeps its account. Moguri never signs in: run the shown sign-in command in your own terminal, then read the states again.</text>
@@ -1910,6 +2034,8 @@ queue or withdraw a note, prompt or stop a background session, take one over as 
 /external on|off|refresh|show ID|allow REQUEST|deny REQUEST|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|hook status|hook install|hook remove
 /review-notes lists notes on this chat's change; add PATH:LINE TEXT, resolve ID, send, checks, threads.
 /review-notes run [pr] shows what a review sends and costs and starts only when you confirm; stop ends it.
+/review-notes pr [PROJECT] NUMBER reviews a GitHub pull request without a chat: its state, a cost preview to
+confirm, picked files, running reviews, notes, and sending notes to that pull request's chat when it has one.
 /settings, Review model, chooses the reviewer (none by default; never an agent harness or Kupo).
 /connect chatgpt|openrouter signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
 /disconnect PROVIDER removes a hosted provider's stored credential

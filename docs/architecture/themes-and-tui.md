@@ -136,6 +136,44 @@ Protocol 141 (D125) adds four things to these screens:
   filter, without agent harness models and Kupo, and saves `review.model`.
   `/review-notes run confirm DIGEST` stays available as text.
 
+Protocol 146 (D131) adds reviews of a pull request that has no chat:
+
+- **Open one.** `/review-notes pr [PROJECT] NUMBER` works with and without a
+  current chat. PROJECT is a project's ID or unique name; without it the
+  current chat's project is used. The screen shows the pull request's state
+  (`reviewPullRequestLine`), its runs (`reviewRunLine`), the last result with
+  its requirements, and one row per note with its file and line. Notes and runs
+  come live from the snapshot (`sdk.review.pullRequest.notes` and `runs`); the
+  state is read from GitHub when the screen opens and with "Read the pull
+  request again".
+- **Preview and start.** "Preview a review" opens the same confirmation screen
+  as a chat's review, with the work items used and those linked but not read.
+  A moved head or changed input is refused by the service; "Read the preview
+  again" shows the new one. A change over 512 KiB opens the file list, where
+  Enter picks files; "Pick files to review" opens it for any change.
+- **Notes.** A note opens in full with the lines it was written on, and can be
+  resolved, reopened, removed or sent alone. "Send open notes" has one row per
+  chat the service lists (`pullRequest.send`), plus a steer row while that chat
+  runs a turn. Without such a chat the row shows the service's reason. One
+  prompt holds at most 50 notes, so the row then says "the first 50".
+- **Moving on.** An answer that arrives after the user left the screen never
+  pulls them back. Leaving does not stop a review.
+
+`moguri review` gives the same on the command line: `show`, `diff`, `preview`,
+`start`, `stop`, `resolve`, `reopen`, `remove` and `send`
+(`apps/cli/src/review.ts`). JSON goes to stdout and a readable summary to
+stderr; every refusal exits with 1. `start` needs the `--digest` of a preview
+and `--confirm-cost`, with the same files as that preview:
+
+```sh
+moguri review preview 12 --project PROJECT_ID
+moguri review start 12 --project PROJECT_ID --digest SHA --confirm-cost
+moguri review show 12 --project PROJECT_ID
+```
+
+`start` returns once the review runs; `show` lists its outcome. Nothing in the
+TUI or the CLI posts to GitHub.
+
 Protocol 145 (D130) adds Claude Code's own model list and its updates:
 
 - **More models.** Every model list shows the names the service sends, such as

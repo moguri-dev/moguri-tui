@@ -22,6 +22,7 @@ import { DependencyRegistryConfigSchema, PackageManagerSchema } from "@moguri-de
 import { DocumentReadOptionsSchema, DocumentSearchOptionsSchema, DocumentListOptionsSchema } from "@moguri-dev/sdk";
 import { KanbanSourceSchema, PriceProviderSchema } from "@moguri-dev/sdk";
 import { claudeCodeCommand } from "./claude-code.ts";
+import { reviewCommand } from "./review.ts";
 import { queuedSlash } from "./queued-commands.ts";
 import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeExternalCommand, executeInterruptedCommand, executeUsageCommand } from "@moguri-dev/sdk";
 import { PersonaDefinitionSchema, RoundupFiltersSchema, groupSlash, personasSlash, roundupSummary } from "@moguri-dev/sdk";
@@ -278,6 +279,14 @@ moguri usage [warn PERCENT|accounts|account add AGENT NAME|account rename AGENT 
 moguri external [list|show ID|allow REQUEST|deny REQUEST|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|refresh|on|off|hook status|hook install [DIGEST]|hook remove [DIGEST]]
 moguri slash '/review-notes [list|add PATH:LINE TEXT|send|run [pr]|run [pr] confirm DIGEST|stop]' --session ID   run prints the cost preview; confirm DIGEST starts it
   Chats a quit, restart, crash or usage limit interrupted. at-reset is one chat's own choice to continue when its limit resets. Continue checks where the agent left off first; nothing is repeated.
+moguri review show PR --project ID   A GitHub pull request's state, review runs, notes and the chats they can go to; no chat is needed
+moguri review diff PR [PATH...] --project ID      Its files with sizes, and the diff the notes are on
+moguri review preview PR [PATH...] --project ID   What a review sends, the work items it checks and its cost; no model call. Name files when it is over the limit
+moguri review start PR [PATH...] --project ID --digest SHA --confirm-cost   Start exactly the previewed review (one paid run)
+moguri review stop RUN_ID
+moguri review resolve|reopen PR NOTE_ID --project ID | remove PR NOTE_ID --project ID --confirm-remove
+moguri review send PR [NOTE_ID...] --project ID [--session CHAT_ID] [--delivery queue|steer]   Open notes to that pull request's chat as one prompt
+  --project takes an ID or a unique name. Findings are advice, never an approval, and nothing is posted to GitHub.
 moguri automations list [--project ID | --no-project] | runs [ID]
 moguri automations create WORKFLOW_FILE (--project ID | --no-project) [--paused]   YAML/JSON: name, schedule, steps (- prompt: / - script:), controls
 moguri automations update ID WORKFLOW_FILE | enable ID | pause ID | run ID | stop RUN_ID | delete ID [--stop-running]
@@ -722,6 +731,8 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
           output(await sdk.budgets.status(session.id));
         }
       } else throw new Error("Use budget status SESSION, dashboard/calls/plans [--filters JSON], set SESSION BUDGET.json --confirm-review, or policy/global LIMIT_OR_NULL.json --revision N --confirm-review. Finite limits require explicit basis: estimate.");
+    } else if (group === "review") {
+      output(await reviewCommand(sdk, action, args, values));
     } else if (group === "decisions") {
       output(await decisionCommand(sdk, action, args, values));
     } else if (group === "winddown") {
