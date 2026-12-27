@@ -2,6 +2,7 @@
 const notOnWindows = (reason: string): { skip: string | false } => ({ skip: process.platform === "win32" && `Not on Windows: ${reason}` });
 /** These start a whole Remote host. The connection a Windows client makes is checked in the SDK. */
 export const remoteHost = notOnWindows("a Remote host is a Mac or Linux computer.");
+export const scriptPrograms = notOnWindows("it cannot start a script as a program.");
 export const posixSignals = notOnWindows("one process cannot send Ctrl+C to another there; it can only end it.");
 
 /** A terminal program that prints its greeting and then repeats its input, on every platform. */

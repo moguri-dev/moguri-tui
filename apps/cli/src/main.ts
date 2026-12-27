@@ -21,6 +21,7 @@ import { integrationCommand } from "./integrations.ts";
 import { DependencyRegistryConfigSchema, PackageManagerSchema } from "@moguri-dev/sdk";
 import { DocumentReadOptionsSchema, DocumentSearchOptionsSchema, DocumentListOptionsSchema } from "@moguri-dev/sdk";
 import { KanbanSourceSchema, PriceProviderSchema } from "@moguri-dev/sdk";
+import { claudeCodeCommand } from "./claude-code.ts";
 import { queuedSlash } from "./queued-commands.ts";
 import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeExternalCommand, executeInterruptedCommand, executeUsageCommand } from "@moguri-dev/sdk";
 import { PersonaDefinitionSchema, RoundupFiltersSchema, groupSlash, personasSlash, roundupSummary } from "@moguri-dev/sdk";
@@ -51,7 +52,7 @@ export async function main(argv: string[]): Promise<void> {
     help: { type: "boolean" }, version: { type: "boolean" }, hours: { type: "string" }, session: { type: "string" }, project: { type: "string" }, workspace: { type: "string" }, profile: { type: "string" }, color: { type: "string" },
     "acknowledge-prompt-risk": { type: "boolean" }, "accept-license": { type: "boolean" }, json: { type: "boolean" },
     "accept-dependency-metadata": { type: "boolean" }, "run-scripts": { type: "boolean" }, revision: { type: "string" },
-    "confirm-remove": { type: "boolean" }, "confirm-running": { type: "boolean" }, "confirm-push": { type: "boolean" }, "confirm-review": { type: "boolean" }, "forward-access": { type: "boolean" }, children: { type: "string" }, digest: { type: "string" }, binding: { type: "string" },
+    "confirm-remove": { type: "boolean" }, "confirm-running": { type: "boolean" }, "confirm-push": { type: "boolean" }, "confirm-review": { type: "boolean" }, "confirm-no-sessions": { type: "boolean" }, "forward-access": { type: "boolean" }, children: { type: "string" }, digest: { type: "string" }, binding: { type: "string" },
     "all-projects": { type: "boolean" }, "acknowledge-config-risk": { type: "boolean" }, "trust-folder": { type: "boolean" }, once: { type: "boolean" }, include: { type: "string" },
     controls: { type: "string" }, stdio: { type: "boolean" }, foreground: { type: "boolean" },
     output: { type: "string" }, artifacts: { type: "string" }, "exported-digest": { type: "string" }, "source-type": { type: "string" },
@@ -136,6 +137,9 @@ moguri models provider ID enable|disable  Retain login/configuration while switc
 moguri models source API_ID MODEL_ID  Preferred provider when the model is named without one; every offering stays selectable
 moguri models providers            Models that two or more enabled providers offer, with each offering's ID
 moguri models star|unstar MODEL_ID  Starred models come first in the pickers; one ID is one provider's offering
+moguri models claude               Installed and newest Claude Code version, and what an update runs
+moguri models claude update [--confirm-no-sessions]  Run its own updater and wait; refused while a Claude session runs
+moguri models claude auto on|off   Update an outdated Claude Code automatically (off by default)
 moguri models evidence MODEL_ID   Explicit provider claims, not independence/quality; no inference
 moguri models token ENDPOINT       Piped stdin only, never a shell argument
 moguri models clear-token ENDPOINT Remove the resource-bound endpoint key
@@ -891,11 +895,12 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       else if (action === "source" && args.length === 2) output(await sdk.models.selectSource(args[0]!, args[1]!, values.revision === undefined ? undefined : expectedRevision()));
       else if (action === "providers" && !args.length) output(sdk.models.providerChoices());
       else if ((action === "star" || action === "unstar") && args.length === 1) output(await sdk.models.setFavorite(args[0]!, action === "star", values.revision === undefined ? undefined : expectedRevision()));
+      else if (action === "claude") output(await claudeCodeCommand(sdk, args, values["confirm-no-sessions"] ?? false));
       else if (action === "evidence" && args.length === 1) output(await sdk.models.evidence(args[0]!));
       else if (action === "refresh") { await sdk.models.refresh(); output(sdk.getState().snapshot!.provider); }
       else if (action === "token" && args[0]) output(await sdk.models.setToken(args[0], await credential()));
       else if (action === "clear-token" && args[0]) output(await sdk.models.clearToken(args[0]));
-      else throw new Error("Use models list, catalogue, refresh, enable|disable API_ID, provider ID enable|disable, source API_ID MODEL_ID, providers, star|unstar MODEL_ID, evidence MODEL_ID, token ENDPOINT or clear-token ENDPOINT. Readiness uses models readiness MODEL_ID [required], readiness-target MODEL_ID, runtime-preview MODEL_ID, runtime-review MODEL_ID DIGEST --confirm-review or runtime-probe MODEL_ID REVIEW_ID [required], each with --session ID. Preference writes accept an observed --revision N. No sign-in, inference or source fallback is implied.");
+      else throw new Error("Use models list, catalogue, refresh, enable|disable API_ID, provider ID enable|disable, source API_ID MODEL_ID, providers, star|unstar MODEL_ID, claude [update|auto on|off], evidence MODEL_ID, token ENDPOINT or clear-token ENDPOINT. Readiness uses models readiness MODEL_ID [required], readiness-target MODEL_ID, runtime-preview MODEL_ID, runtime-review MODEL_ID DIGEST --confirm-review or runtime-probe MODEL_ID REVIEW_ID [required], each with --session ID. Preference writes accept an observed --revision N. No sign-in, inference or source fallback is implied.");
     } else if (group === "commands") {
       if (action === "list") output(sdk.getState().snapshot?.commandExecutions.filter((entry) => !values.session || entry.sessionId === values.session));
       else if (action === "read" && args[0]) output(await sdk.commands.read(args[0]));
