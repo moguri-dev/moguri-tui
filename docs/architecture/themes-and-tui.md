@@ -95,6 +95,44 @@ Protocol 141 (D125) adds four things to these screens:
   ordinary scheduled prompt at that time. Only harnesses that report a limit
   get this: per the SDK, ACP agents report none and GitHub Copilot and ChatGPT
   failures carry no reset time.
+- **Other accounts and models at a limit (D128).** The same F10 choices list
+  what `sdk.sessions.limitAlternatives` returns: each other account of the
+  agent, with the SDK's reason when it is not offered, and "Continue on
+  another model", which opens the model list with its filter. Enter on an
+  offered one calls `sdk.sessions.switchLimit`; one that is not offered shows
+  its reason and changes nothing. Nothing switches by itself, including
+  continue at reset and continue all. `/interrupted alternatives ID` and
+  `/interrupted switch ID account|model VALUE` are the SDK's text forms.
+- **Agent accounts (D128).** `/usage accounts`, or `/settings`, Agent
+  accounts, lists every account of every agent harness
+  (`sdk.accounts.usageRows`) with its sign-in state, usage summary and, for an
+  account Moguri created, the sign-in command to run in your own terminal.
+  Enter uses the account for new turns (`sdk.accounts.select`); a harness
+  with one account shows the SDK's reason instead. `/usage account
+  add|rename|use|remove|refresh` go to the SDK's `executeUsageCommand`, also
+  without a chat. Moguri never signs in.
+- **External Claude Code sessions (D127).** `/external`, or `/settings`,
+  External sessions, lists the waiting permission requests first and then the
+  sessions Moguri watches but does not own. A request opens allow once, deny
+  or return (`sdk.external.respond`); only the user answers one. A session
+  opens its actions, built from `sdk.external.actions`: queue a note or send a
+  prompt (both fill the command line with `/external note|prompt ID` so the
+  text is written there), withdraw a queued note, stop a background session
+  and take the session over as a copy in a new chat (`sdk.external.adopt`).
+  An action that is not possible stays listed with the SDK's reason. Every
+  other form (`on`, `off`, `refresh`, `show ID`, `allow`, `deny`, `hook
+  status|install|remove`) goes to the SDK's `executeExternalCommand`; a hook
+  change prints the exact diff and the digest that consents to it.
+- **Review notes and the review agent (D126).** `/review-notes` and its
+  `add`, `resolve`, `reopen`, `remove`, `send`, `checks`, `threads` and `stop`
+  forms are the SDK's slash command. `/review-notes run [pr]` opens the cost
+  preview (`sdk.review.preview`, shown with `reviewPreviewSummary`): the
+  review starts only when "Start the review" is chosen there
+  (`sdk.review.start` with that preview's digest), and "Do not start" is the
+  first choice. Without a review model the start is refused; "Choose the
+  review model", or `/settings`, Review model, opens the model list with its
+  filter, without agent harness models and Kupo, and saves `review.model`.
+  `/review-notes run confirm DIGEST` stays available as text.
 
 Kupo's decision model (D115) is chosen from F11 in a chat that uses Kupo, or
 from `/settings`; `/kupo decision [MODEL_ID|auto]` does the same as text. The

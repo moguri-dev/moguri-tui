@@ -22,7 +22,7 @@ import { DependencyRegistryConfigSchema, PackageManagerSchema } from "@moguri-de
 import { DocumentReadOptionsSchema, DocumentSearchOptionsSchema, DocumentListOptionsSchema } from "@moguri-dev/sdk";
 import { KanbanSourceSchema, PriceProviderSchema } from "@moguri-dev/sdk";
 import { queuedSlash } from "./queued-commands.ts";
-import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeInterruptedCommand } from "@moguri-dev/sdk";
+import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeExternalCommand, executeInterruptedCommand, executeUsageCommand } from "@moguri-dev/sdk";
 import { PersonaDefinitionSchema, RoundupFiltersSchema, groupSlash, personasSlash, roundupSummary } from "@moguri-dev/sdk";
 import { parse as parseYaml } from "yaml";
 import { AttentionFiltersSchema, MyWorkFiltersSchema, ProjectWorkspaceModeSchema } from "@moguri-dev/sdk";
@@ -269,6 +269,10 @@ moguri session archive|restore|stop|resume|retry --session ID [--children archiv
 moguri session kupo-mode balanced|savings|performance|dynamic --session ID
 moguri scheduled list|create TIMING_JSON_FILE|send-now ID|cancel ID [--session ID]
 moguri interrupted [list|continue ID|continue all|dismiss ID|always|ask|limits auto|limits ask|at-reset ID [off]|at-reset all]
+moguri interrupted alternatives ID | switch ID account ACCOUNT_ID | switch ID model MODEL_ID   Other accounts and models for a chat stopped at a usage limit; nothing switches by itself
+moguri usage [warn PERCENT|accounts|account add AGENT NAME|account rename AGENT ID NAME|account use AGENT ID|account remove AGENT ID ID|account refresh [AGENT]]
+moguri external [list|show ID|allow REQUEST|deny REQUEST|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|refresh|on|off|hook status|hook install [DIGEST]|hook remove [DIGEST]]
+moguri slash '/review-notes [list|add PATH:LINE TEXT|send|run [pr]|run [pr] confirm DIGEST|stop]' --session ID   run prints the cost preview; confirm DIGEST starts it
   Chats a quit, restart, crash or usage limit interrupted. at-reset is one chat's own choice to continue when its limit resets. Continue checks where the agent left off first; nothing is repeated.
 moguri automations list [--project ID | --no-project] | runs [ID]
 moguri automations create WORKFLOW_FILE (--project ID | --no-project) [--paused]   YAML/JSON: name, schedule, steps (- prompt: / - script:), controls
@@ -934,6 +938,10 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       else throw new Error("Use scheduled list, create TIMING_JSON_FILE --session ID, send-now ID or cancel ID. Creation consumes only the exact existing saved draft.");
     } else if (group === "interrupted") {
       console.log(await executeInterruptedCommand(sdk, [action ?? "list", ...args].join(" ")));
+    } else if (group === "usage") {
+      console.log(await executeUsageCommand(sdk, [action, ...args].filter((word) => word !== undefined).join(" ")));
+    } else if (group === "external") {
+      console.log(await executeExternalCommand(sdk, [action ?? "list", ...args].join(" ")));
     } else if (group === "automations") {
       const workflow = async (path: string) => {
         const file = await stat(path);
