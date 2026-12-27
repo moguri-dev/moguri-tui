@@ -9,6 +9,8 @@ import { candidateApiFixture } from "./candidate-api.ts";
 import { sdkPath } from "./sdk-paths.ts";
 
 export const ownedRoleMarker = "GENERATED_OWNED_ROLE_RESULT_NOT_ACCEPTANCE";
+/** Waiting for a sequence must outlast the time the sequence itself is given. */
+const sequenceTimeout = 20_000;
 export async function ownedSequenceFixture(options: Parameters<typeof candidateApiFixture>[0] = {}) {
   const providerOptions: GeneratedProviderOptions & { workerPath: string; legacyCandidateJournal?: boolean } = { replyText: ownedRoleMarker, responseMode: "text", maxOutputTokens: 256,
     workerPath: sdkPath("dist/worker.mjs"), ...options };
@@ -21,7 +23,7 @@ export async function ownedSequenceFixture(options: Parameters<typeof candidateA
       roles: ["draft", "critic", "revision"].map((role) => ({
         role: role === "draft" ? "draft" : role === "critic" ? "critic" : "revision", modelId: f.modelId,
         instruction: `Return generated ${role} data. This fixture does not establish independent family or quality.`, outputBound: 64,
-      })), timeoutMs: ciTime(20_000) };
+      })), timeoutMs: ciTime(sequenceTimeout) };
     const finish = (commandId: string, commandDigest: string): WorkspaceFinish => Object.assign((events: Parameters<WorkspaceFinish>[0], result: CommandResult = {}) => {
       control.store.commit(events, { id: commandId, digest: commandDigest, result }, undefined, (primary) => {
         const next = { ...control.snapshot(), ...projectEvents([...control.events(0), ...primary], control.profileId) };
@@ -40,7 +42,7 @@ export async function ownedSequenceFixture(options: Parameters<typeof candidateA
     const settled = async (id: string) => waitFor(() => {
       const record = current(id);
       return record.status !== "running" && !f.session().turnId ? record : null;
-    }, 12_000);
+    }, sequenceTimeout + 5_000);
     return { ...f, control, execution, input, providerOptions, finish, start, current, settled };
   } catch (error) { await f.close(); throw error; }
 }

@@ -1,4 +1,5 @@
 import { EXTERNAL_LIMITS, externalSessionTitle, externalStatusLine, harnessAccountLabel, sortExternalSessions, waitingExternalApprovals } from "@moguri-dev/sdk";
+import { claudeUpdateRefusal, type ClaudeCodeStatus } from "../../cli/src/claude-code.ts";
 import type { AccountUsageRow, ExternalActionAvailability, ExternalActionName, ExternalSession, ExternalSnapshot, LimitAlternatives, ReviewPreview } from "@moguri-dev/sdk";
 
 /** One row of a dialog. `reason` says why choosing it does nothing. */
@@ -64,6 +65,17 @@ export function limitAlternativeRows(alternatives: LimitAlternatives | null): St
       description: account.offered ? `Selects ${account.label} for new turns of this agent and continues this chat on it` : account.reason ?? "This account cannot continue the chat.",
       ...(account.offered ? {} : { reason: account.reason ?? "This account cannot continue the chat." }) })),
     ...(alternatives.models.length ? [{ name: "  Continue on another model", value: "model", description: `${offered} of ${plural(alternatives.models.length, "model")} offered; the others say why not` }] : []),
+  ];
+}
+
+export function claudeCodeRows(status: ClaudeCodeStatus): SteeringRow[] {
+  const { installation, automaticUpdates } = status, reason = claudeUpdateRefusal(status), running = installation?.update.running === true;
+  return [
+    { name: running ? "Updating Claude Code..." : `Update Claude Code${installation?.outdated && installation.latest ? ` to ${installation.latest}` : ""}${reason ? " [unavailable]" : ""}`, value: "update",
+      description: reason ?? `Runs ${installation?.update.command ?? "its own updater"}. Refused while a Claude session runs.`, ...(reason ? { reason } : {}) },
+    { name: `Automatic updates: ${automaticUpdates ? "on" : "off"}`, value: "auto",
+      description: automaticUpdates ? "Enter turns them off" : "Enter turns them on: Moguri then updates an outdated Claude Code while no Claude session runs" },
+    { name: "Read the version and models again", value: "refresh", description: "Refreshes the model providers. No model call." },
   ];
 }
 

@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useKeyboard, usePaste, useRenderer, useTerminalDimensions, type InputProps, type SelectProps } from "@opentui/react";
-import { executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewPreviewSummary, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
+import { claudeUpdateNotice, ClientError, executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewPreviewSummary, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
 import { CliRenderEvents, SyntaxStyle, TextRenderable, type BoxOptions, type CliRendererFrameEvent, type InputRenderable, type TextareaRenderable, type MarkdownOptions, type ScrollBoxRenderable } from "@opentui/core";
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,7 +9,8 @@ import { useMoguri, useSessionActivity, useTaskProgress } from "@moguri-dev/sdk/
 import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPriority, outcomeLabel, progressBar, runningSessionNames, runningSessions, sessionModeLabel, sessionStatusLabel, sessionChildBindings, sessionRepositoryProposal, sessionSubtree, sessionTitle, sessionPullRequest, sessionPullRequestUrl, terminalCommandExecution, themePalettes, type Appearance, type ThemeMode } from "@moguri-dev/sdk";
 import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
-import { accountRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
+import { claudeCodeStatus, claudeCodeSummary, claudeUpdateOutcome, claudeUpdateRefusal, CLAUDE_UPDATE_UNLISTED } from "../../cli/src/claude-code.ts";
+import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
@@ -194,7 +195,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "claude-code" | "claude-code-confirm";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -333,6 +334,30 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   useEffect(() => { if ((mode === "limit-reset" || mode === "limit-model") && !limit) setMode("compose"); }, [mode, limit]);
   useEffect(() => { if ((mode === "external-session" || mode === "external-confirm") && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
   useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); }, [mode]);
+  const claudeCode = claudeCodeStatus(snapshot), claudeLastUpdate = claudeCode.installation?.update.last, claudeKnown = Boolean(claudeCode.installation);
+  const claudeAnnounced = useRef<{ client: MoguriClient; at: string | null } | null>(null);
+  useEffect(() => {
+    if (!claudeKnown) return;
+    const seen = claudeAnnounced.current, at = claudeLastUpdate?.at ?? null;
+    claudeAnnounced.current = { client, at };
+    if (!claudeLastUpdate || seen?.client !== client || seen.at === at) return;
+    const text = claudeUpdateOutcome(claudeLastUpdate);
+    setNotice(text.length > 300 ? `${text.slice(0, 300)}... /models claude shows all of it.` : text, claudeLastUpdate.outcome === "failed");
+  }, [client, claudeKnown, claudeLastUpdate?.at, setNotice]);
+  const updateClaudeCode = async (confirmNoSessions = false) => {
+    const refusal = claudeUpdateRefusal(claudeCodeStatus(client.getState().snapshot));
+    if (refusal) throw new Error(refusal);
+    try { await client.models.updateClaude(confirmNoSessions ? { confirmNoSessions: true } : {}); }
+    catch (error) {
+      if (confirmNoSessions || !(error instanceof ClientError) || error.code !== CLAUDE_UPDATE_UNLISTED) throw error;
+      setMode("claude-code-confirm"); return;
+    }
+    setMode("claude-code"); setNotice("Claude Code is being updated. Its result shows here.");
+  };
+  const setClaudeAutoUpdate = async (enabled: boolean) => {
+    await client.models.setClaudeAutoUpdate(enabled);
+    setNotice(enabled ? "Moguri now updates an outdated Claude Code by itself while no Claude session runs." : "Moguri no longer updates Claude Code by itself.");
+  };
   const fillCommand = (text: string) => { if (editor) editor.edit(text); else setStartupCommand(text); setMode("compose"); };
   const openReviewRun = async (target: "local" | "pull-request") => {
     if (!session) throw new Error("Choose a chat before reviewing its change. Nothing was sent.");
@@ -383,6 +408,9 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const approvalSubject = approvalSummary?.subject && approvalSummary.subject !== session?.pendingApproval?.call.name ? `${approvalSummary.label}: ${approvalSummary.subject}\n\nArguments\n` : "";
   const approvalAdvice = session?.pendingApproval?.recommendationSource?.stepId === session?.pendingApproval?.stepId && session?.pendingApproval?.recommendationSource?.callId === session?.pendingApproval?.call.id ? session?.pendingApproval?.recommendation : undefined;
   const availableModels = snapshot?.provider.models.filter((model) => model.synthetic || !model.environments || model.environments.includes(session?.controls.env ?? "Local")) ?? [];
+  const missingModel = session?.controls.modelId && !claudeCode.checking && !snapshot?.provider.models.some((model) => model.id === session.controls.modelId) ? session.controls.modelId : null;
+  const claudeNotice = claudeUpdateNotice(claudeCode.installation) ?? claudeCode.installation?.modelsDiagnostic;
+  const modelNotices = [...(missingModel ? [`This chat's model ${missingModel} is not offered now. No other model was selected in its place.`] : []), ...(claudeNotice ? [`${claudeNotice} /models claude shows more.`] : [])];
   const readinessModels = configuredReadinessModels(snapshot?.provider.catalogue, session?.controls.env ?? "Local");
   const board = project ? snapshot?.boards.find((board) => board.projectId === project.id) ?? defaultBoard(project.id) : null;
   const localIssues = snapshot?.issues.filter((issue) => issue.projectId === project?.id && !issue.archived) ?? [];
@@ -834,6 +862,18 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       if (held) throw new Error("Steering an external session needs an explicit unheld command. Held input was not executed.");
       requireNavigation();
       if (argument) show(await executeExternalCommand(client, argument)); else setMode("external");
+      await consumed();
+      return;
+    }
+    const claudeArgument = name === "/models" ? /^claude(?:\s+(.*))?$/.exec(argument) : null;
+    if (claudeArgument) {
+      if (held) throw new Error("Claude Code is updated only by an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      const action = claudeArgument[1]?.trim() ?? "";
+      if (!action) setMode("claude-code");
+      else if (action === "update") await updateClaudeCode();
+      else if (action === "auto on" || action === "auto off") await setClaudeAutoUpdate(action === "auto on");
+      else throw new Error("Use /models claude, /models claude update or /models claude auto on|off. Nothing was changed.");
       await consumed();
       return;
     }
@@ -1412,6 +1452,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: "Model providers: which provider a model uses when several offer it", value: "model-providers" },
             { name: "Review model: the model the review agent uses (none by default)", value: "review-model" },
             { name: "Agent accounts: several Claude or Codex accounts and each one's usage", value: "accounts" },
+            { name: "Claude Code: installed version, update and automatic updates", value: "claude-code" },
             { name: "External sessions: Claude Code sessions started outside Moguri", value: "external" },
             { name: "All shared settings (JSON): dark theme, guardrails, memory, MCP, optional modes", value: "json" },
             { name: "Project settings (JSON): repo, folders, scripts, preview port, instructions and MCP", value: "project" },
@@ -1432,6 +1473,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               case "model-providers": setMode("model-providers"); break;
               case "review-model": setMode("review-model"); break;
               case "accounts": setMode("accounts"); break;
+              case "claude-code": setMode("claude-code"); break;
               case "external": setMode("external"); break;
               case "tool-preferences": if (!session) throw new Error("Choose a chat before using /tool-preferences to review or rank this profile's integration methods."); await slashResult(await client.slash(session.id, "/tool-preferences", "tui")); break;
               case "kupo-decision": if (kupoPolicy?.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. This profile saved another Kupo policy; /kupo status shows it."); setMode("kupo-decision"); break;
@@ -1668,6 +1710,24 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               await client.accounts.select(chosen.harness, chosen.account.id); setNotice(`New ${chosen.name} turns use ${chosen.account.label}. A running turn keeps its account.`);
             }); }} />
           <text fg={colors.muted} height={2} flexShrink={0}>Enter uses the account for new turns. /usage account add AGENT NAME, rename AGENT ID NAME, remove AGENT ID ID (the ID twice) and refresh [AGENT] do the rest; AGENT is claude or codex. Esc returns.</text></box> :
+        mode === "claude-code" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Claude Code on this computer</text>
+          <scrollbox flexGrow={1}><text fg={colors.foreground}>{safe(claudeCodeSummary(claudeCode))}</text></scrollbox>
+          <ThemedSelect key="tui-claude-code" id="tui-claude-code" focused height={8} flexShrink={0} options={claudeCodeRows(claudeCode).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              if (option?.value === "update") await updateClaudeCode();
+              else if (option?.value === "auto") await setClaudeAutoUpdate(!claudeCode.automaticUpdates);
+              else if (option?.value === "refresh") { await client.models.refresh(); setNotice("Asked for the version and models again."); }
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter chooses. Moguri runs only this install's own updater; the installed version stays in use when it fails. Esc returns.</text></box> :
+        mode === "claude-code-confirm" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Is every Claude Code session closed?</text>
+          <text fg={colors.muted} flexShrink={0}>Claude Code could not list its running sessions, so Moguri cannot check. Updating while one runs can break it. Look in your terminals, editors and the Claude app.</text>
+          <ThemedSelect key="tui-claude-code-confirm" id="tui-claude-code-confirm" focused flexGrow={1} options={[
+            { name: "Do not update", value: "return", description: "Changes nothing" },
+            { name: "Every session is closed, update now", value: "confirm", description: `Runs ${claudeCode.installation?.update.command ?? "its own updater"}` },
+          ]} onSelect={(_, option) => { void perform(async () => { if (option?.value === "confirm") await updateClaudeCode(true); else setMode("claude-code"); }); }} />
+          <text fg={colors.muted} height={1} flexShrink={0}>Enter chooses. Esc returns without updating.</text></box> :
         mode === "external" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Claude Code sessions started outside Moguri</text>
           <text fg={colors.muted} flexShrink={0}>{safe(externalOn ? `${EXTERNAL_UNMETERED_NOTICE}${external?.watch && external.watch.status !== "ok" ? ` The list cannot be read: ${external.watch.diagnostic ?? external.watch.status}.` : ""}` : "Watching is off: no process is started and nothing listens.")}</text>
@@ -1736,6 +1796,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
           }} /> : <text fg={colors.muted} flexGrow={1}>No model is offered by two or more enabled providers.</text>}
           <text fg={colors.muted} height={1} flexShrink={0}>Enter sets the preferred provider. Esc returns.</text></box> :
         mode === "models" ? <box flexGrow={1} flexDirection="column" paddingTop={1}><text fg={colors.accent}>Select an available model</text>
+          {modelNotices.map((text) => <text key={text} fg={colors.attention} flexShrink={0}>{safe(text)}</text>)}
           <TuiModelPicker id="tui-models" escape={pickerEscape} actionsLabel="Runtime checks" favorites={snapshot?.settings.values.favoriteModels}
             onStar={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }}
             models={availableModels.map((model) => {
@@ -1834,6 +1895,10 @@ Backspace edits the filter; Esc clears it, then returns. Up/Down skip provider h
 Ctrl+T stars or unstars the highlighted model; starred models are listed first.
 A chat stopped at a usage limit shows when it resets; F10 there chooses whether it
 continues by itself at the reset, for this chat or for every limited chat.
+"+ More models" at the end of a provider holds older versions; Enter shows or hides them.
+The latest version of each family follows new releases; an older one stays exactly as chosen.
+/models claude shows the installed and newest Claude Code version and updates it.
+/models claude update | /models claude auto on|off (automatic updates are off by default)
 /settings, Model providers, sets the provider a model uses when several offer it.
 F10 there also lists other accounts and models the chat may continue on, with the reason
 for each one not offered; /interrupted alternatives ID and /interrupted switch ID account|model VALUE
@@ -2200,9 +2265,9 @@ function TuiModelPicker({ id, pinned, models, actions, actionsLabel, favorites, 
   empty: string; onHighlight?: (key: string | null) => void; onSelect: (choice: PickerChoice) => void; onStar?: (modelId: string, starred: boolean) => void;
 }) {
   const colors = React.useContext(ThemeContext), navigation = React.useContext(NavigationContext);
-  const filter = useRef(""), cursor = useRef(initialKey);
+  const filter = useRef(""), cursor = useRef(initialKey), expanded = useRef<readonly string[]>([]);
   const [view, setView] = useState({ filter: "", cursor: initialKey });
-  const rowsFor = (text: string) => pickerRows({ pinned, models, actions, actionsLabel, favorites, filter: text });
+  const rowsFor = (text: string) => pickerRows({ pinned, models, actions, actionsLabel, favorites, expanded: expanded.current, filter: text });
   const keyAt = (rows: ReturnType<typeof rowsFor>, index: number) => { const row = rows[index]; return row?.kind === "item" ? rowId(row.item) : null; };
   const show = (text: string, key: string | null) => { filter.current = text; cursor.current = key; setView({ filter: text, cursor: key }); };
   const edit = (text: string) => { const rows = rowsFor(text); show(text, keyAt(rows, cursorIndex(rows, null))); };
@@ -2234,7 +2299,11 @@ function TuiModelPicker({ id, pinned, models, actions, actionsLabel, favorites, 
     } else if (["return", "kpenter", "linefeed"].includes(key.name)) {
       key.preventDefault();
       const row = rows[at];
-      if (row?.kind === "item") onSelect(row.item);
+      if (row?.kind !== "item") return;
+      const { more } = row.item;
+      if (more === undefined) { onSelect(row.item); return; }
+      expanded.current = expanded.current.includes(more) ? expanded.current.filter((label) => label !== more) : [...expanded.current, more];
+      show(filter.current, rowId(row.item));
     } else if (key.name === "backspace") { key.preventDefault(); edit(filter.current.slice(0, -1)); }
     else if (key.sequence.length === 1 && key.sequence >= " ") { key.preventDefault(); edit((filter.current + key.sequence).slice(0, MODEL_FILTER_LENGTH)); }
   });

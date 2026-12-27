@@ -136,6 +136,34 @@ Protocol 141 (D125) adds four things to these screens:
   filter, without agent harness models and Kupo, and saves `review.model`.
   `/review-notes run confirm DIGEST` stays available as text.
 
+Protocol 145 (D130) adds Claude Code's own model list and its updates:
+
+- **More models.** Every model list shows the names the service sends, such as
+  "Claude Agent / Opus 5.6". Within a provider the models without
+  `ModelInfo.older` come first, then a "+ More models (N)" row
+  (`splitOlderModels`). Enter on it shows or hides the older versions and
+  selects nothing. An older version that is in use stays listed while the row is
+  closed, a starred one is also in the Starred group, and a typed filter
+  searches all of them. The Anthropic API provider gets the same layout.
+- **A version that is gone.** `/models` says when the chat's model is not offered
+  now. Sending a prompt then shows the SDK's `claude_agent_model` error. The chat
+  keeps its model ID and nothing else is selected.
+- **Claude Code itself.** `/models claude`, or `/settings`, Claude Code, shows
+  the installed and newest version, whether Claude Code's own list or only the
+  model families are offered and why, and the last update with its error
+  (`sdk.models.claudeInstallation`). "Update Claude Code" calls
+  `sdk.models.updateClaude`. When Moguri cannot run it, the reason and the
+  command to run are shown instead. If Claude Code cannot list its sessions
+  (`claude_update_unlisted`), a second screen asks whether every session is
+  closed, with "Do not update" first. "Automatic updates" is off by default
+  (`sdk.models.setClaudeAutoUpdate`). An update that ends, also an automatic one,
+  shows its result as a notice. `/models` shows a line when Claude Code is
+  outdated.
+- **As text.** `/models claude update` and `/models claude auto on|off`; in the
+  CLI `moguri models claude`, `moguri models claude update
+  [--confirm-no-sessions]` (waits for the result and exits with 1 on a failure)
+  and `moguri models claude auto on|off`. Both use `apps/cli/src/claude-code.ts`.
+
 Kupo's decision model (D115) is chosen from F11 in a chat that uses Kupo, or
 from `/settings`; `/kupo decision [MODEL_ID|auto]` does the same as text. The
 picker lists what `sdk.routing.decisionModels()` returns, says why a model

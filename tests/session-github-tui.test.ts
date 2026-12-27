@@ -114,7 +114,7 @@ test("native TUI continuation asks for a route each time and sends the slash lit
     await frameUntil(setup, "choose for this request");
     assert.equal(fixture.requests.length, 0);
     setup.mockInput.pressEscape(); await frameUntil(setup, "Draft saved");
-    await waitFor(() => fixture.session().draft.text === "/continue-work");
+    await waitFor(() => fixture.session().draft.text === "/continue-work"); await setup.flush();
     assert.equal(setup.captureCharFrame().includes("choose for this request"), false);
     assert.equal(fixture.session().draft.text, "/continue-work");
     setup.mockInput.pressEnter(); await frameUntil(setup, "choose for this request");
