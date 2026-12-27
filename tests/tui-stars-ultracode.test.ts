@@ -87,7 +87,7 @@ test("the TUI stars one provider's offering with Ctrl+T, lists it first and sets
     await open();
     assert.match(frame(), new RegExp(`--- Starred \\(1\\) --- .*\\* ${copilot.name} \\[starred\\]`));
     terminal.mockInput.pressKey("t", { ctrl: true });
-    await waitFor(() => favorites().length === 0);
+    await waitFor(() => favorites().length === 0); await terminal.flush();
     const deadline = Date.now() + ciTime(8000);
     while (frame().includes("--- Starred") && Date.now() < deadline) { await new Promise((resolve) => setTimeout(resolve, 30)); await terminal.flush(); }
     assert.doesNotMatch(frame(), /--- Starred|\[starred\]/);

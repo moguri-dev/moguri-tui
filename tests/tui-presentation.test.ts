@@ -82,7 +82,7 @@ test("the actual TUI shows a named book indicator only after complete explicit s
     await sdk.settings.update({ ...settings.values, skillSources: [{ id: "generated-tui-book", name: "Generated TUI book", kind: "local", enabled: true, path: source }] }, settings.revision);
     const skill = (await sdk.skills.find("", { sessionId: fixture.sessionId })).skills[0]!;
     await sdk.skills.read(skill.id, skill.digest, fixture.sessionId);
-    assert.equal(setup.captureCharFrame().includes("Loaded skill:"), false);
+    await setup.flush(); assert.equal(setup.captureCharFrame().includes("Loaded skill:"), false);
     await admitGeneratedSkill(sdk, fixture.sessionId, skill.id, skill.digest); await sdk.skills.consume(fixture.sessionId, skill.id, skill.digest);
     await frameUntil(setup, "Loaded skill: generated-tui-book");
     assert.ok(setup.captureCharFrame().includes("📖")); assert.equal(fixture.requests.length, 0);

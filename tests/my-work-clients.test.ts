@@ -90,6 +90,6 @@ test("native queued /my-work commits the actual filtered inbox frame and leaves 
     assert.equal(f.calls.length, reads);
     assert.equal(f.service.controller.snapshot().sessions[0]!.turnId, null);
     assert.equal(f.service.controller.events(0).some((event) => event.event_type === "model.started"), false);
-    assert.equal(setup.captureCharFrame().includes("Generated inbox-b work"), false);
+    await setup.flush(); assert.equal(setup.captureCharFrame().includes("Generated inbox-b work"), false);
   } finally { await closeTui(root, setup, f.sdk, () => f.close()); }
 });
