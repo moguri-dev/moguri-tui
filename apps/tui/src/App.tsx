@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useKeyboard, usePaste, useRenderer, useTerminalDimensions, type InputProps, type SelectProps } from "@opentui/react";
-import { executeAutomationsCommand, executeInterruptedCommand, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
+import { executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewPreviewSummary, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
 import { CliRenderEvents, SyntaxStyle, TextRenderable, type BoxOptions, type CliRendererFrameEvent, type InputRenderable, type TextareaRenderable, type MarkdownOptions, type ScrollBoxRenderable } from "@opentui/core";
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { useMoguri, useSessionActivity, useTaskProgress } from "@moguri-dev/sdk/
 import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPriority, outcomeLabel, progressBar, runningSessionNames, runningSessions, sessionModeLabel, sessionStatusLabel, sessionChildBindings, sessionRepositoryProposal, sessionSubtree, sessionTitle, sessionPullRequest, sessionPullRequestUrl, terminalCommandExecution, themePalettes, type Appearance, type ThemeMode } from "@moguri-dev/sdk";
 import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
+import { accountRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
@@ -193,7 +194,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers";
+type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model";
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
   session: Pick<Session, "id" | "title" | "revision">;
@@ -285,6 +286,8 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   useEffect(() => { setFollowTranscript(true); }, [client, selectedId]);
   const [projectPath, setProjectPath] = useState("");
   const [startupCommand, setStartupCommand] = useState("");
+  const [externalConfirm, setExternalConfirm] = useState<"stop" | "adopt">("stop");
+  const [externalTarget, setExternalTarget] = useState<string | null>(null), [reviewPreview, setReviewPreview] = useState<ReviewPreview | null>(null);
   const [settingsText, setSettingsText] = useState("");
   const settingsRevision = useRef(0);
   const [capabilityOutput, setCapabilityOutput] = useState("");
@@ -324,7 +327,17 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const limitReset = session && snapshot ? limitResetFor(snapshot, session) : null;
   const ultracodeModel = Boolean(session?.controls.modelId && snapshot?.provider.models.find((model) => model.id === session.controls.modelId)?.ultracode);
   const providerChoices = snapshot?.provider.catalogue ? modelProviderChoices(snapshot.provider.catalogue) : [];
-  useEffect(() => { if (mode === "limit-reset" && !limit) setMode("compose"); }, [mode, limit]);
+  const alternatives = session && limit ? client.sessions.limitAlternatives(session.id) : null;
+  const external = snapshot?.external, externalOn = snapshot ? externalSessionsEnabled(snapshot.settings.values) : false;
+  const externalSession = external?.sessions.find((entry) => entry.id === externalTarget), externalRequest = external?.approvals.find((entry) => entry.id === externalTarget && entry.status === "waiting");
+  useEffect(() => { if ((mode === "limit-reset" || mode === "limit-model") && !limit) setMode("compose"); }, [mode, limit]);
+  useEffect(() => { if ((mode === "external-session" || mode === "external-confirm") && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
+  useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); }, [mode]);
+  const fillCommand = (text: string) => { if (editor) editor.edit(text); else setStartupCommand(text); setMode("compose"); };
+  const openReviewRun = async (target: "local" | "pull-request") => {
+    if (!session) throw new Error("Choose a chat before reviewing its change. Nothing was sent.");
+    setReviewPreview(await client.review.preview(session.id, target)); setMode("review-run");
+  };
   githubOwner.current = JSON.stringify([client.profileId, session?.id, session?.projectId, session?.workspaceId, session?.controls.env]);
   const taskProgress = useTaskProgress(client, session, status === "connected");
   const diskId = session?.workspaceId ? snapshot?.managedWorkspaces.find((workspace) => workspace.id === session.workspaceId)?.volume?.diskId : undefined;
@@ -814,6 +827,28 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       requireNavigation();
       show(await executeInterruptedCommand(client, argument));
       if (!session) setStartupCommand("");
+      return;
+    }
+    const consumed = async () => { if (editor && editor.getState().text === text) { editor.edit(""); await editor.flush(); } else if (!session) setStartupCommand(""); };
+    if (name === "/external") {
+      if (held) throw new Error("Steering an external session needs an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      if (argument) show(await executeExternalCommand(client, argument)); else setMode("external");
+      await consumed();
+      return;
+    }
+    if (name === "/usage" && (!session || /^accounts?(\s|$)/.test(argument))) {
+      if (held) throw new Error("Account changes need an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      if (argument === "accounts") setMode("accounts"); else show(await executeUsageCommand(client, argument));
+      await consumed();
+      return;
+    }
+    if (name === "/review-notes" && session && /^run(\s+pr)?$/.test(argument)) {
+      if (held) throw new Error("A review starts only after you confirm its cost preview. Held input was not executed.");
+      requireNavigation();
+      await openReviewRun(argument === "run" ? "local" : "pull-request");
+      await consumed();
       return;
     }
     if (name === "/automations") {
@@ -1375,6 +1410,9 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: "Integration order: MCP via Gateway, MCP direct, REST, CLI", value: "tool-preferences" },
             { name: "Kupo decision model: which model picks the route", value: "kupo-decision" },
             { name: "Model providers: which provider a model uses when several offer it", value: "model-providers" },
+            { name: "Review model: the model the review agent uses (none by default)", value: "review-model" },
+            { name: "Agent accounts: several Claude or Codex accounts and each one's usage", value: "accounts" },
+            { name: "External sessions: Claude Code sessions started outside Moguri", value: "external" },
             { name: "All shared settings (JSON): dark theme, guardrails, memory, MCP, optional modes", value: "json" },
             { name: "Project settings (JSON): repo, folders, scripts, preview port, instructions and MCP", value: "project" },
             { name: "Pull request automation: effective flags, repository exceptions and this chat's retries", value: "pr-automation" },
@@ -1392,6 +1430,9 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             switch (option?.value) {
               case "appearance": setMode("themes"); break;
               case "model-providers": setMode("model-providers"); break;
+              case "review-model": setMode("review-model"); break;
+              case "accounts": setMode("accounts"); break;
+              case "external": setMode("external"); break;
               case "tool-preferences": if (!session) throw new Error("Choose a chat before using /tool-preferences to review or rank this profile's integration methods."); await slashResult(await client.slash(session.id, "/tool-preferences", "tui")); break;
               case "kupo-decision": if (kupoPolicy?.workflow !== "auto") throw new Error("A Kupo decision model belongs to automatic Kupo. This profile saved another Kupo policy; /kupo status shows it."); setMode("kupo-decision"); break;
               case "prompt": openSettingsEditor(true); break;
@@ -1540,9 +1581,19 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             { name: `${limitAutomatic ? "  " : "* "}Do not continue automatically`, value: "off", description: "This chat waits until you continue it" },
             { name: "  Continue all at reset", value: "all", description: "Turns this on for every chat a usage limit stopped; a limit that cannot continue by itself is skipped with the reason" },
             { name: "  Continue now", value: "now", description: "Tries the stopped work now; it stops again while the limit holds" },
+            ...limitAlternativeRows(alternatives).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) })),
             { name: "  Return", value: "return", description: "Changes nothing" },
           ]} onSelect={(_, option) => { void perform(async () => {
-            if (option?.value === "on" || option?.value === "off") {
+            const alternative = limitAlternativeRows(alternatives).find((row) => row.value === option?.value);
+            if (alternative?.value === "model") setMode("limit-model");
+            else if (alternative?.reason) setNotice(`${alternative.reason} Nothing was changed.`, true);
+            else if (alternative) {
+              const account = alternatives?.accounts.find((entry) => `account:${entry.accountId}` === alternative.value);
+              if (!account) throw new Error("That account is no longer listed. Nothing was changed.");
+              await client.sessions.switchLimit(session.id, { kind: "account", accountId: account.accountId }); setMode("compose");
+              setNotice(`This chat continues on account ${account.label}, now the selected account for new turns of this agent.`);
+            }
+            else if (option?.value === "on" || option?.value === "off") {
               await client.sessions.setContinueAtReset(session.id, option.value === "on"); setMode("compose");
               setNotice(option.value === "on" ? "This chat continues by itself when its limit resets." : "This chat waits for you; /interrupted continue or F10 continues it.");
             } else if (option?.value === "all") {
@@ -1551,7 +1602,127 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             } else if (option?.value === "now") { await client.sessions.continueInterrupted(session.id); setMode("compose"); }
             else if (option) setMode("compose");
           }); }} />
-          <text fg={colors.muted} height={2} flexShrink={0}>The choice belongs to this chat and overrides the profile's setting. Hold a prompt (Cmd/Ctrl+Enter) to schedule new work for the reset. Esc returns.</text></box> :
+          <text fg={colors.muted} height={3} flexShrink={0}>{safe(`The choice belongs to this chat and overrides the profile's setting. Hold a prompt (Cmd/Ctrl+Enter) to schedule new work for the reset. Another account or model is used only when you pick it here${alternatives?.accountsNote ? `; ${alternatives.accountsNote}` : "."} Esc returns.`)}</text></box> :
+        mode === "limit-model" && limit && session ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Continue this chat on another model</text>
+          <text fg={colors.muted} flexShrink={0}>Nothing switches by itself. A model that is not offered says why and cannot be picked.</text>
+          <TuiModelPicker id="tui-limit-models" escape={pickerEscape} favorites={snapshot?.settings.values.favoriteModels} empty="No other model is listed for this chat."
+            onStar={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }}
+            models={(alternatives?.models ?? []).flatMap((entry) => {
+              const model = snapshot?.provider.models.find((candidate) => candidate.id === entry.modelId);
+              return model ? [{ key: `limit-model:${entry.modelId}`, name: entry.offered ? entry.name : `${entry.name} [not offered]`, provider: modelProviderName(model, snapshot?.provider.catalogue), model,
+                description: entry.offered ? `${model.contextWindow} context tokens / continues this chat` : entry.reason ?? "This model cannot continue the chat." }] : [];
+            })}
+            onSelect={(choice) => { void perform(async () => {
+              const entry = alternatives?.models.find((candidate) => `limit-model:${candidate.modelId}` === choice.key);
+              if (!entry) throw new Error("That model is no longer listed. Nothing was changed.");
+              if (!entry.offered) throw new Error(`${entry.reason ?? "This model cannot continue the chat."} Nothing was changed.`);
+              await client.sessions.switchLimit(session.id, { kind: "model", modelId: entry.modelId }); setMode("compose"); setNotice(`This chat continues on ${entry.name}.`);
+            }); }} /></box> :
+        mode === "review-model" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Review model</text>
+          <text fg={colors.muted} flexShrink={0}>The review agent is one direct request without tools over a chat's change. It has no default, and an agent harness or Kupo cannot be the reviewer. No other model is used when this one is unavailable.</text>
+          <TuiModelPicker id="tui-review-models" escape={pickerEscape} favorites={snapshot?.settings.values.favoriteModels} empty="No hosted or local model is available."
+            initialKey={snapshot?.settings.values.review?.model ? `review-model:${snapshot.settings.values.review.model}` : "review-model-none"}
+            onStar={(modelId, starred) => { void perform(() => client.models.setFavorite(modelId, starred)); }}
+            pinned={[{ key: "review-model-none", name: "No review model", description: "A review cannot start until one is chosen", current: !snapshot?.settings.values.review?.model }]}
+            models={availableModels.filter((model) => !model.synthetic && !isAgentHarnessModel(model)).map((model) => {
+              const provider = modelProviderName(model, snapshot?.provider.catalogue);
+              return { key: `review-model:${model.id}`, name: model.name, provider, model, current: model.id === snapshot?.settings.values.review?.model, description: `${model.contextWindow} context tokens / ${provider}` };
+            })}
+            onSelect={(choice) => { void perform(async () => {
+              const current = client.settings.get(); if (!current) throw new Error("Shared settings are unavailable. Nothing was saved.");
+              const modelId = choice.key === "review-model-none" ? null : choice.key.slice("review-model:".length);
+              await client.settings.update({ ...current.values, review: { ...current.values.review, model: modelId } }, current.revision);
+              setNotice(modelId ? `The review agent now uses ${modelName(modelId)}.` : "No review model is set; a review cannot start.");
+              if (reviewPreview && session) await openReviewRun(reviewPreview.target.kind); else setMode("settings");
+            }); }} /></box> :
+        mode === "review-run" && reviewPreview && session ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Review this change / confirm what is sent and its cost</text>
+          <scrollbox flexGrow={1}><text fg={colors.foreground}>{safe(reviewPreviewSummary(reviewPreview))}</text></scrollbox>
+          <ThemedSelect key="tui-review-run" id="tui-review-run" focused height={8} flexShrink={0} options={[
+            { name: "Do not start", value: "return", description: "Nothing is sent" },
+            { name: reviewStartRefusal(reviewPreview) ? "Start the review [needs a review model]" : "Start the review with this input and cost", value: "start", description: "One direct model request without tools; its findings become notes and are advice, never an approval" },
+            { name: "Choose the review model", value: "model", description: reviewPreview.modelId ? `Now ${modelName(reviewPreview.modelId)}` : "None is set" },
+          ]} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value === "model") { setMode("review-model"); return; }
+            if (option?.value === "start") {
+              const refusal = reviewStartRefusal(reviewPreview); if (refusal) throw new Error(refusal);
+              await client.review.start(session.id, reviewPreview);
+              setNotice(`The review started on ${modelName(reviewPreview.modelId ?? "")}. /review-notes shows its findings; /review-notes stop stops it.`);
+            }
+            setReviewPreview(null); setMode("compose");
+          }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>A change, work item or rule that differs from this preview is refused, not reviewed. The run counts against this chat's budget. Esc returns without starting.</text></box> :
+        mode === "accounts" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Agent accounts and their usage</text>
+          <text fg={colors.muted} flexShrink={0}>* is the account new turns use; a running turn keeps its account. Moguri never signs in: run the shown sign-in command in your own terminal, then read the states again.</text>
+          <ThemedSelect key="tui-accounts" id="tui-accounts" focused flexGrow={1} options={accountRows(client.accounts.usageRows(), (harness) => supportsSeveralAccounts(harness) ? null : HARNESS_ACCOUNT_SUPPORT[harness].reason).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const row = accountRows(client.accounts.usageRows(), (harness) => supportsSeveralAccounts(harness) ? null : HARNESS_ACCOUNT_SUPPORT[harness].reason).find((entry) => entry.value === option?.value);
+              if (!row) throw new Error("That account is no longer listed. Nothing was changed.");
+              if (row.value === "refresh") { await client.accounts.refresh(); setNotice("Asked each agent for its sign-in state again."); return; }
+              if (row.reason) { setNotice(row.reason); return; }
+              const chosen = client.accounts.usageRows().find((entry) => `use:${JSON.stringify([entry.harness, entry.account.id])}` === row.value);
+              if (!chosen) throw new Error("That account is no longer listed. Nothing was changed.");
+              await client.accounts.select(chosen.harness, chosen.account.id); setNotice(`New ${chosen.name} turns use ${chosen.account.label}. A running turn keeps its account.`);
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter uses the account for new turns. /usage account add AGENT NAME, rename AGENT ID NAME, remove AGENT ID ID (the ID twice) and refresh [AGENT] do the rest; AGENT is claude or codex. Esc returns.</text></box> :
+        mode === "external" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Claude Code sessions started outside Moguri</text>
+          <text fg={colors.muted} flexShrink={0}>{safe(externalOn ? `${EXTERNAL_UNMETERED_NOTICE}${external?.watch && external.watch.status !== "ok" ? ` The list cannot be read: ${external.watch.diagnostic ?? external.watch.status}.` : ""}` : "Watching is off: no process is started and nothing listens.")}</text>
+          <ThemedSelect key="tui-external" id="tui-external" focused flexGrow={1} options={externalRows(external, externalOn).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const value = String(option?.value ?? "");
+              if (value.startsWith("approval:")) { setExternalTarget(value.slice("approval:".length)); setMode("external-approval"); }
+              else if (value.startsWith("session:")) { setExternalTarget(value.slice("session:".length)); setMode("external-session"); }
+              else if (value === "status") show(await executeExternalCommand(client, "hook status"));
+              else if (value) setNotice(await executeExternalCommand(client, value));
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter opens a request or a session. Only you answer a permission request; one nobody answers goes back to Claude Code's own terminal. Esc returns.</text></box> :
+        mode === "external-approval" && externalRequest ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>{safe(`${externalRequest.tool} asks permission in an external session`)}</text>
+          <text fg={colors.foreground} flexShrink={0}>{safe(externalRequest.preview ?? "No preview")}</text>
+          <ThemedSelect key="tui-external-approval" id="tui-external-approval" focused flexGrow={1} options={[
+            { name: "Return without answering", value: "return", description: "Claude Code asks in its own terminal when the wait ends" },
+            { name: "Allow this one request", value: "allow", description: "Answers only the hook call that asked. No rule is remembered." },
+            { name: "Deny this one request", value: "deny", description: "Claude Code is told the request was denied" },
+          ]} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value === "allow" || option?.value === "deny") { await client.external.respond(externalRequest.id, option.value === "allow"); setNotice(option.value === "allow" ? "Allowed that one request." : "Denied that one request."); }
+            setMode("external");
+          }); }} />
+          <text fg={colors.muted} height={1} flexShrink={0}>{safe(`Waits until ${externalRequest.expiresAt}. Esc returns.`)}</text></box> :
+        mode === "external-session" && externalSession ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>{safe(`External session / ${externalSessionTitle(externalSession)}`)}</text>
+          <text fg={colors.muted} flexShrink={0}>{safe(`${externalSession.cwd} / ${externalSession.background ? "background session" : "terminal session"}${externalSession.summary ? ` / ${externalSession.summary}` : ""}`)}</text>
+          <ThemedSelect key="tui-external-session" id="tui-external-session" focused flexGrow={1} options={externalActionRows(externalSession, client.external.actions(externalSession.id)).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { void perform(async () => {
+              const row = externalActionRows(externalSession, client.external.actions(externalSession.id)).find((entry) => entry.value === option?.value);
+              if (!row || row.value === "return") { setMode("external"); return; }
+              if (row.reason) { setNotice(`${row.reason} Nothing was done.`, true); return; }
+              if (row.value === "note" || row.value === "prompt") fillCommand(`/external ${row.value} ${externalSession.id} `);
+              else if (row.value === "show") show(await executeExternalCommand(client, `show ${externalSession.id}`));
+              else if (row.value === "stop" || row.value === "adopt") { setExternalConfirm(row.value); setMode("external-confirm"); }
+              else if (row.value.startsWith("withdraw:")) { await client.external.withdrawNote(row.value.slice("withdraw:".length)); setNotice("Withdrew that note. Claude never read it."); }
+            }); }} />
+          <text fg={colors.muted} height={2} flexShrink={0}>Enter chooses. A note or a prompt fills the command line so you write its text. Stop and take over ask once more. Esc returns.</text></box> :
+        mode === "external-confirm" && externalSession ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>{safe(`${externalConfirm === "stop" ? "Stop" : "Take over"} external session / ${externalSessionTitle(externalSession)}`)}</text>
+          <text fg={colors.muted} flexShrink={0}>{safe(externalConfirm === "stop" ? `Claude Code stops this background session in ${externalSession.cwd}. Work it has not finished stays unfinished.`
+            : `A new Moguri chat on the Claude Agent harness continues a copy of this session in ${externalSession.cwd}. The external session's history is untouched, and the new chat follows Moguri's budget and approval rules.`)}</text>
+          <ThemedSelect key="tui-external-confirm" id="tui-external-confirm" focused flexGrow={1} options={[
+            { name: externalConfirm === "stop" ? "Do not stop" : "Do not take over", value: "return", description: "Changes nothing" },
+            externalConfirm === "stop" ? { name: "Stop this background session", value: "confirm", description: "Runs Claude Code's own stop for it" }
+              : { name: "Take over in a new Moguri chat", value: "confirm", description: "Starts the new chat and opens it" },
+          ]} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value !== "confirm") { setMode("external-session"); return; }
+            const reason = client.external.actions(externalSession.id)?.[externalConfirm].reason;
+            if (reason) { setMode("external-session"); throw new Error(`${reason} Nothing was done.`); }
+            if (externalConfirm === "stop") { await client.external.stop(externalSession.id); setNotice("Asked Claude Code to stop that background session."); setMode("external"); return; }
+            const result = await client.external.adopt(externalSession.id); if (result.id) await chooseSession(result.id); else setMode("compose");
+            setNotice("Took the session over as a copy in this chat. The external session's history is untouched.");
+          }); }} />
+          <text fg={colors.muted} height={1} flexShrink={0}>Enter chooses. Esc returns without doing it.</text></box> :
         mode === "model-providers" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Preferred provider per model</text>
           <text fg={colors.muted} flexShrink={0}>The provider Kupo and /model use when a model is named without one. Every provider's offering stays selectable in /models and in Kupo's settings by its own ID. Changing this invalidates saved approvals.</text>
@@ -1664,6 +1835,17 @@ Ctrl+T stars or unstars the highlighted model; starred models are listed first.
 A chat stopped at a usage limit shows when it resets; F10 there chooses whether it
 continues by itself at the reset, for this chat or for every limited chat.
 /settings, Model providers, sets the provider a model uses when several offer it.
+F10 there also lists other accounts and models the chat may continue on, with the reason
+for each one not offered; /interrupted alternatives ID and /interrupted switch ID account|model VALUE
+do the same. Nothing switches by itself.
+/usage accounts lists each agent's accounts and their usage; Enter uses one for new turns.
+/usage account add AGENT NAME|rename AGENT ID NAME|use AGENT ID|remove AGENT ID ID|refresh [AGENT]
+/external lists Claude Code sessions started outside Moguri: answer one permission request,
+queue or withdraw a note, prompt or stop a background session, take one over as a copy.
+/external on|off|refresh|show ID|allow REQUEST|deny REQUEST|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|hook status|hook install|hook remove
+/review-notes lists notes on this chat's change; add PATH:LINE TEXT, resolve ID, send, checks, threads.
+/review-notes run [pr] shows what a review sends and costs and starts only when you confirm; stop ends it.
+/settings, Review model, chooses the reviewer (none by default; never an agent harness or Kupo).
 /connect chatgpt|openrouter signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
 /disconnect PROVIDER removes a hosted provider's stored credential
 /model-settings [JSON|reset] configures working context/thinking via the shared SDK
