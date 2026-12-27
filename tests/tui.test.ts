@@ -145,7 +145,7 @@ test("actual TUI keys review reserved budget data and separately create an accep
     assert.equal((await f.sdk.winddown.read(checkpoint.winddown.id)).winddown.status, "completed"); setup.mockInput.pressEscape();
     await slash(`/artifact edit ${checkpoint.winddown.id}`, "Wind-down metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI budget checkpoint", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await f.sdk.artifacts.read(checkpoint.winddown.id)).artifact.name, "Generated TUI budget checkpoint");
     assert.equal(f.git(["rev-parse", "HEAD"]), head); assert.deepEqual(await readFile(join(f.project, ".git/index")), index);
     assert.equal(f.requests.length, 1); assert.equal(f.checkpoint.requests.length, 1);
@@ -181,7 +181,7 @@ test("actual TUI keys review public compound cost and exact host tests, inspect 
     assert.equal(await f.source(), "generated original\n"); setup.mockInput.pressEscape();
     await slash(`/artifact edit ${pending.id}`, "Compound workflow metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI compound report", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await f.sdk.artifacts.read(pending.id)).artifact.name, "Generated TUI compound report");
     assert.equal((await f.sdk.compound.read(pending.id)).workflow.validations[0]?.status, "passed");
     assert.equal(f.requests.length, 1); assert.equal(f.providers[1]!.requests.length, 1); assert.equal(f.providers[2]!.requests.length, 0);
@@ -210,7 +210,7 @@ test("native TUI keys review retained Sandbox outputs and confirm separate sourc
     setup.mockInput.pressEscape(); await frameUntil("Write a prompt");
     await setup.mockInput.typeText(`/artifact edit ${publication.id}`); setup.mockInput.pressEnter(); await frameUntil("Native report metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI native metadata", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await fixture.sdk.artifacts.read(publication.id)).artifact.name, "Generated TUI native metadata");
     assert.equal((await fixture.sdk.sandbox.publication(publication.id)).publication.documentDigest, publication.documentDigest);
     assert.equal(fixture.requests.length, 0);
@@ -377,7 +377,7 @@ test("native TUI keys inspect independent recorded roles and edit metadata witho
     setup.mockInput.pressEscape(); await frameUntil("Write a prompt");
     await setup.mockInput.typeText(`/artifact edit ${f.initial.id}`); setup.mockInput.pressEnter(); await frameUntil("Role sequence metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated native role metadata", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await f.sdk.artifacts.read(f.initial.id)).artifact.name, "Generated native role metadata"); assert.equal(f.current().inputDigest, original); assert.equal(f.requests.length, 0);
   } finally { await closeTui(root, setup, f.sdk, () => f.close()); }
 });
@@ -400,7 +400,7 @@ test("native TUI keys review one owned generated proposal and edit only retained
     setup.mockInput.pressEscape(); await frameUntil("Write a prompt");
     await setup.mockInput.typeText(`/artifact edit ${generation.id}`); setup.mockInput.pressEnter(); await frameUntil("Generation metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI model-proposal name", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await client.artifacts.read(generation.id)).artifact.name, "Generated TUI model-proposal name"); assert.equal(f.requests.length, 1);
   } finally { await closeTui(root, setup, client, () => f.close()); }
 });
@@ -453,7 +453,7 @@ test("the native TUI stages and separately applies exact reviewed candidate byte
     await slash(`/artifact edit ${candidate.id}`, "Candidate metadata only");
     setup.mockInput.pressKey("a", { super: true });
     await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI immutable candidate name", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await client.artifacts.read(candidate.id)).artifact.name, "Generated TUI immutable candidate name");
     assert.equal((await client.candidates.read(candidate.id)).candidate.documentDigest, candidate.documentDigest);
   } finally { await closeTui(root, setup, f.sdk, () => f.close()); }
@@ -609,7 +609,7 @@ test("the actual TUI edits and retains a reviewed Remote plan without a Local op
     await setup.mockInput.typeText("/plan edit"); setup.mockInput.pressEnter(); await frameUntil("Exact Remote host plan");
     const text = "Generated terminal  exact Remote plan.\n\tGenerated retained indentation.\n";
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ text })); setup.mockInput.pressEnter({ ctrl: true });
-    await frameUntil("Plan saved and independently retained"); await frameUntil("Write a prompt");
+    await frameUntil("Plan saved as document"); await frameUntil("Write a prompt");
     assert.equal(await readFile(join(fixture.workspace, "docs/plan.md"), "utf8"), text);
     await assert.rejects(() => readFile(join(fixture.project, "docs/plan.md")), { code: "ENOENT" });
     const saved = (await fixture.sdk.plans.saves(fixture.sessionId)).saves[0]!;
@@ -1117,7 +1117,7 @@ test("the actual TUI creates and opens an explicit managed root through shared s
     assert.equal(git(["branch", "--show-current"]), "main"); assert.equal(fixture.requests.length, 0);
   } finally { await closeTui(root, setup, client, () => fixture.close()); }
 });
-test("the actual TUI edits a retained document through shared commands and browses it after session deletion", { timeout: ciTime(20_000) }, async () => {
+test("the actual TUI edits a retained document through shared commands and drops it when its session is deleted", { timeout: ciTime(20_000) }, async () => {
   const fixture = await setupFixture(), client = await new MoguriClient(fixture.service.connection).ready();
   const setup = await createTestRenderer({ width: 120, height: 42, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(setup.renderer);
   const frameUntil = async (text: string) => {
@@ -1129,16 +1129,18 @@ test("the actual TUI edits a retained document through shared commands and brows
     const folder = await client.projects.folder("Generated TUI artifact folder");
     flushSync(() => root.render(createElement(TuiApp, { client }))); await frameUntil("Write a prompt");
     await setup.mockInput.typeText("/artifact new answer Generated TUI retained answer"); setup.mockInput.pressEnter();
-    await frameUntil("Independent retained document.");
+    await frameUntil("Retained document.");
     setup.mockInput.pressKey("a", { super: true });
     await setup.mockInput.typeText(JSON.stringify({ kind: "answer", name: "Generated TUI retained answer", text: "Generated native TUI artifact body.", folderId: folder.id, workItemId: null }, null, 2)); setup.mockInput.pressEnter({ ctrl: true });
-    await frameUntil("Independent retained documents");
+    await frameUntil("Retained documents");
     const artifact = await waitFor(() => fixture.service.controller.snapshot().artifacts.find((artifact) => artifact.name === "Generated TUI retained answer"));
     assert.equal((await client.artifacts.read(artifact.id)).text, "Generated native TUI artifact body.");
     assert.equal((await client.artifacts.read(artifact.id)).artifact.folderId, folder.id);
     await client.sessions.delete(fixture.sessionId, true);
-    await frameUntil("Generated TUI retained answer");
-    assert.equal((await client.artifacts.read(artifact.id)).artifact.originSessionId, fixture.sessionId);
+    await frameUntil("No sessions yet.");
+    assert.equal(setup.captureCharFrame().includes("Generated TUI retained answer"), false);
+    assert.deepEqual(fixture.service.controller.snapshot().artifacts, []);
+    await assert.rejects(client.artifacts.read(artifact.id), /missing|deleted/);
     assert.equal(fixture.requests.length, 0);
   } finally { await closeTui(root, setup, client, () => fixture.close()); }
 });

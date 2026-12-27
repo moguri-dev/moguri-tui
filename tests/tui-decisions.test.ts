@@ -27,7 +27,7 @@ test("actual TUI keys send Max work, inspect bounded provider evidence through s
     await slash(`/decisions read ${record.id}`, '"decisions.read"'); await frameUntil('"applied"'); setup.mockInput.pressEscape();
     await slash(`/artifact edit ${record.id}`, "Decision metadata only");
     setup.mockInput.pressKey("a", { super: true }); await setup.mockInput.typeText(JSON.stringify({ name: "Generated TUI decision report", status: "active", folderId: null, workItemId: null }));
-    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Retained independently");
+    setup.mockInput.pressEnter({ ctrl: true }); await frameUntil("Document saved");
     assert.equal((await f.sdk.artifacts.read(record.id)).artifact.name, "Generated TUI decision report");
     assert.equal((await f.sdk.decisions.read(record.id)).decision.status, "applied");
     assert.equal(f.requests.length, 2); assert.equal(f.advice.requests.length, 1);
