@@ -71,7 +71,7 @@ test("a live watch retains its complete original observation and stops when that
     const project = await f.sdk.github.project(f.scope), originalHead = f.git(["rev-parse", "HEAD"]);
     const source = { kind: "pull" as const, repository: project.repository, account: project.account, accountId: project.accountId, number: 11 };
     f.setCi({ checks: [{ id: 82, name: "Generated running check", status: "in_progress", conclusion: null, head_sha: originalHead }], runs: [], statuses: [] });
-    const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 2000, pollMs: 50 });
+    const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 60_000, pollMs: 50 });
     const started = await f.sdk.github.execute(review, review.document.confirmations, true);
     await polling;
     const live = await f.sdk.github.read(started.id!);
@@ -126,7 +126,7 @@ test("owned watch cancellation preserves observations and never labels failed cl
       const project = await f.sdk.github.project(f.scope), head = f.git(["rev-parse", "HEAD"]);
       const source = { kind: "pull" as const, repository: project.repository, account: project.account, accountId: project.accountId, number: 11 };
       f.setCi({ checks: [{ id: 82, name: "Generated running check", status: "in_progress", conclusion: null, head_sha: head }], runs: [], statuses: [] });
-      const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 5000, pollMs: 50 });
+      const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 60_000, pollMs: 50 });
       const started = await f.sdk.github.execute(review, review.document.confirmations, true);
       await polling; await f.sdk.github.cancel(started.id!);
       const stopped = await f.sdk.github.wait(started.id!, { timeoutMs: 5000 });
@@ -238,7 +238,7 @@ test("closed PR, changed numeric account and revoked access stop only the origin
       const project = await f.sdk.github.project(f.scope), head = f.git(["rev-parse", "HEAD"]);
       f.setCi({ checks: [{ id: 82, name: "Generated pending", head_sha: head, status: "in_progress", conclusion: null }], runs: [], statuses: [] });
       const source = { kind: "pull" as const, repository: project.repository, account: project.account, accountId: project.accountId, number: 11 };
-      const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 2000, pollMs: 50 });
+      const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 60_000, pollMs: 50 });
       const started = await f.sdk.github.execute(review, review.document.confirmations, true); await polling;
       if (variant === "closed") f.closePull(11);
       else if (variant === "account") f.changeAccount(99);
@@ -262,7 +262,7 @@ test("another view cannot use a missing original receipt to admit a second PR po
     const project = await f.sdk.github.project(f.scope), head = f.git(["rev-parse", "HEAD"]);
     f.setCi({ checks: [{ id: 82, name: "Generated pending", head_sha: head, status: "in_progress", conclusion: null }], runs: [], statuses: [] });
     const source = { kind: "pull" as const, repository: project.repository, account: project.account, accountId: project.accountId, number: 11 };
-    const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 1000, pollMs: 50 });
+    const review = await f.sdk.github.previewCi(f.scope, source, { timeoutMs: 60_000, pollMs: 50 });
     const started = await f.sdk.github.execute(review, review.document.confirmations, true); await polling;
     const original = (await f.sdk.github.read(started.id!)).operation;
     f.service.controller.store.db.prepare("DELETE FROM receipts WHERE profile_id=? AND id=?").run("default", original.commandId);
