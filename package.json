@@ -39,7 +39,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/tui/tsconfig.json --noEmit",
-    "test": "node --import tsx --test --test-concurrency=1 --test-force-exit tests/*.test.ts",
+    "test": "node --import tsx --test --test-concurrency=2 --test-force-exit tests/*.test.ts",
     "start": "node scripts/launch.mjs tui",
     "dev:tui": "node --import tsx apps/tui/src/main.tsx",
     "cli": "node dist/cli.mjs",

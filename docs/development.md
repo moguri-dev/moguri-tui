@@ -110,7 +110,9 @@ for OpenTUI; it is expected.
 
 [`ci.yml`](../.github/workflows/ci.yml) runs on pushes to every branch, on
 macOS, Ubuntu and Windows, unless a push only changes Markdown: it installs
-ripgrep, then runs `npm ci`, the audit, typecheck, build, `npm test` and `verify:package`. On Ubuntu it also installs
+ripgrep, then runs `npm ci`, the audit, typecheck, build, `npm test` and `verify:package`. `npm test` runs two test files
+side by side, so a test must not use fixed ports or shared folders. A `main` commit whose exact files passed on a branch in
+the last day is not tested again; the first job links that run. On Ubuntu it also installs
 `xvfb`, `xclip`, `xsel` and `xdg-utils` and runs the Linux open and clipboard
 helpers for real under `xvfb-run`; on Windows it runs that system's helpers
 for real too. It reads the public SDK package with the workflow's own

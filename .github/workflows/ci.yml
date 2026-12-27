@@ -14,8 +14,42 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
   cancel-in-progress: true
 jobs:
+  # A merge gives main exactly the files its branch just passed with; they are not tested twice. Any other commit of main,
+  # including a merge of a stale branch, is verified in full, and so is every commit when this lookup fails.
+  reuse:
+    name: Reuse a verified branch tree
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
+          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&status=success&per_page=100" \
+              --jq "[.workflow_runs[] | select(.head_branch != \"main\" and .updated_at > \"$since\")][0].html_url // empty")"
+            if [ -n "$run" ]; then
+              echo "::notice::These files already passed CI on a branch ($run); the suite is not repeated on main."
+              echo "verified=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          done
+          echo "No branch run of the last day passed on these files; running everything."
   verify:
     name: Verify (${{ matrix.os }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     strategy:
       fail-fast: false
       matrix:
