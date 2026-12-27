@@ -33,7 +33,7 @@ Every merge to `main` that changes more than Markdown ships a release (the SDK's
    tags. A prerelease's patch step releases it as stable
    (`0.32.0-alpha.11` becomes `0.32.0`). The workflow then dispatches
    `release.yml`, because tags pushed with the workflow token never trigger it.
-3. [`release.yml`](../.github/workflows/release.yml) runs on macOS. It checks
+3. [`release.yml`](../.github/workflows/release.yml) runs on Ubuntu. It checks
    that the tag matches the package version, runs `npm ci`, the audit and
    typecheck, builds, packs the package without lifecycle scripts (so the
    `prepack` build output stays out of `npm pack --json`), and runs
