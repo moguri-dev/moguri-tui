@@ -174,6 +174,10 @@ moguri review show 12 --project PROJECT_ID
 `start` returns once the review runs; `show` lists its outcome. Nothing in the
 TUI or the CLI posts to GitHub.
 
+Protocol 147 (D132) adds `review-run` to the Inbox: a code review finished,
+failed or was interrupted. Opening its chat does not read the entry, because the
+chat does not show the review; like CI entries it is read in `/inbox`.
+
 Protocol 145 (D130) adds Claude Code's own model list and its updates:
 
 - **More models.** Every model list shows the names the service sends, such as
