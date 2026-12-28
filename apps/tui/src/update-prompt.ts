@@ -11,6 +11,12 @@ export function bundledUpdate({ operation, manual }: Pick<UpdateStatus, "operati
   const version = operation?.status === "ready" ? operation.release?.manifest.version : undefined;
   return version ? { version, bundled: true } : null;
 }
+/** Waits until the app's running check has settled, so a download it is about to replace is not offered first. */
+export async function settledUpdate(read: () => Promise<UpdateStatus>, active: () => boolean, wait = 1_000): Promise<UpdateStatus> {
+  let status = await read();
+  while (status.progress && active()) { await new Promise((resolve) => setTimeout(resolve, wait)); status = await read(); }
+  return status;
+}
 const named = ({ version, bundled }: PendingUpdate): string => `Moguri ${bundled ? "" : "TUI "}${version}`;
 export function updateNotice(update: PendingUpdate): string {
   if (update.manual) return `${named(update)} is available. Press F1 ${update.manual.command ? "for the command that updates it" : "to see how to get it"}, or snooze.`;

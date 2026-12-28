@@ -16,7 +16,7 @@ import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewR
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
-import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
+import { bundledUpdate, settledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
 import { CHECK_INTERVAL_MS, checkForUpdate, installKind, manualUpdate, pendingUpdate, readUpdateState, snoozed, snoozeUpdate, tomorrowMorning } from "../../cli/src/self-update.ts";
 import type { CommandClientAttachment, CommandExecution, CommandViewContext, CommandViewOutcome } from "@moguri-dev/sdk";
 import { describeHarnessLimit, limitContinuesAtReset, limitResetFor, limitResumeRefusal, modelProviderChoices } from "@moguri-dev/sdk";
@@ -538,7 +538,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       let next: PendingUpdate | null = null;
       if (updateKind.current === "bundled") {
         await client.application.updates.check(true).catch(() => undefined);
-        const offered = bundledUpdate((await client.application.updates.status()).update);
+        const offered = bundledUpdate(await settledUpdate(async () => (await client.application.updates.status()).update, () => active));
         if (offered && !snoozed(await readUpdateState(), offered.version)) next = offered;
       } else {
         const ready = pendingUpdate(await checkForUpdate());
