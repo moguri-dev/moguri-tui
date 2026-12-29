@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ManualUpdate } from "@moguri-dev/sdk";
-import { bundledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "../apps/tui/src/update-prompt.ts";
+import type { ManualUpdate, UpdateStatus } from "@moguri-dev/sdk";
+import { bundledUpdate, settledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "../apps/tui/src/update-prompt.ts";
 
 const manual = (values: Partial<ManualUpdate> = {}): ManualUpdate => ({ version: "9.9.9", method: "apt", command: "sudo apt install /tmp/generated/Moguri-9.9.9-linux-x64.deb",
   reason: "Moguri can't install a .deb package itself.", releaseNotesUrl: "https://github.com/moguri-dev/moguri/releases/tag/v9.9.9", ...values });
@@ -37,4 +37,12 @@ test("nothing is offered without a finished download or a command, and a standal
   assert.equal(bundledUpdate({ operation: { ...ready!, status: "downloading" } as typeof ready }), null);
   assert.equal(updatePrompt({ version: "9.9.9", bundled: false }).options[0]!.name, "Restart now");
   assert.match(updateNotice({ version: "9.9.9", bundled: false }), /^Moguri TUI 9\.9\.9 is downloaded\. Press F1 to restart and install it/);
+});
+
+test("a download that a running check replaces is never offered", async () => {
+  const progress = { phase: "checking" }, newest = { status: "ready", release: { manifest: { version: "10.0.0" } } };
+  const answers = [{ operation: ready, progress }, { operation: { ...newest, status: "downloading" }, progress }, { operation: newest }] as unknown as UpdateStatus[];
+  assert.equal(bundledUpdate(await settledUpdate(async () => answers.shift()!, () => true, 1))?.version, "10.0.0"); assert.equal(answers.length, 0);
+  const closed = { operation: ready, progress } as unknown as UpdateStatus;
+  assert.equal(await settledUpdate(async () => closed, () => false, 1), closed);
 });
