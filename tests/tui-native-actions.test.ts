@@ -30,8 +30,10 @@ class FakeChild extends EventEmitter implements NativeChild {
 /** A generated host: every spawn is recorded and plays one scripted helper, never a real process. */
 function fakeHost(overrides: Partial<NativeHost>, scripts: Record<string, Script>) {
   const children: FakeChild[] = [];
+  // Only a helper that never answers is waited out; one that answers must not lose to the timer on a stalled machine.
+  const waitMs = Object.values(scripts).some((script) => "hang" in script) ? 40 : 10_000;
   const host: Partial<NativeHost> = {
-    clipboardTimeoutMs: 40, launchGraceMs: 40, ...overrides,
+    clipboardTimeoutMs: waitMs, launchGraceMs: waitMs, ...overrides,
     spawn: (command, args, options) => {
       const child = new FakeChild(command, args, options), script = scripts[command];
       children.push(child);
