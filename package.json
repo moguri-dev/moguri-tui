@@ -54,7 +54,7 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-ai": "1.12.0",
     "@resvg/resvg-js": "2.6.2",
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
