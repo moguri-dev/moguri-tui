@@ -40,6 +40,11 @@ messages, including their full text; unconfirmed and unsuccessful outcomes are
 never hidden as ordinary success. PgUp/PgDn pauses following, while F3 explicitly
 returns to the latest output without changing or sending the draft.
 
+Ctrl+L and `/connect` list every provider a profile can connect, built from the
+SDK's `HOSTED_PROVIDERS` plus GitHub Copilot (`apps/tui/src/connect.ts`). Opening
+the list starts no sign-in. `/connect copilot`, `/connect chatgpt` and
+`/connect openrouter` sign in directly.
+
 The model lists (`/models` or Ctrl+M, and Kupo's decision model) have a filter
 line. Typed characters, `j` and `k` included, go to the filter; the list then
 shows the matches of the SDK's `searchModels`, best match first, so a query

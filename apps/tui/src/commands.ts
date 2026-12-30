@@ -10,7 +10,8 @@ export const tuiTabs = [
 ] as const;
 export type TuiTab = typeof tuiTabs[number]["id"];
 interface TuiCommand { name: string; description: string; argument?: string }
-const localCommands: readonly TuiCommand[] = tuiSlashCommands;
+const localCommands: readonly TuiCommand[] = tuiSlashCommands.map((entry) => entry.name === "connect" ?
+  { ...entry, description: "List the model providers you can connect", argument: "[chatgpt|openrouter|copilot]" } : entry);
 export const tuiCommands: readonly TuiCommand[] = [
   ...localCommands,
   ...slashCommands.filter((entry) => !localCommands.some((local) => local.name === entry.name)),
