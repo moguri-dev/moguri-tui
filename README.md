@@ -44,7 +44,7 @@ moguri tui --project /absolute/path/to/project   # the terminal UI
 moguri worker --stdio                            # on an SSH host: the SDK's remote worker bridge
 ```
 
-In the TUI, `/connect` signs in, `/models` selects a model (type to filter the
+In the TUI, `/connect` (or Ctrl+L) lists the model providers you can connect, `/models` selects a model (type to filter the
 list, grouped by provider; Ctrl+T stars a model so it is listed first; older versions are under **More models**) and `/help` lists commands. `/models claude` (or `moguri models claude`) shows the installed Claude Code version, updates it and turns automatic updates on or off. `/usage accounts` keeps several Claude or Codex accounts, `/external` watches and steers Claude Code sessions started outside Moguri, and `/review-notes run` shows what an independent review sends and costs before it starts; `/review-notes pr PROJECT NUMBER` (or `moguri review`) does the same for a GitHub pull request without a chat ([details](docs/architecture/themes-and-tui.md)). The TUI, the CLI and the desktop app share one local service and the
 same sessions. In a new profile, `/profile import SOURCE_ID` (or
 `moguri profile import SOURCE_ID --profile NEW_ID`) reviews another profile's

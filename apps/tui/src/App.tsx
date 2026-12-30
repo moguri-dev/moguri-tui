@@ -13,6 +13,7 @@ import { claudeCodeStatus, claudeCodeSummary, claudeUpdateOutcome, claudeUpdateR
 import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
 import { pullRequestNumber, reviewProject } from "../../cli/src/review.ts";
 import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewRows, pullReviewText, sendableNotes, type PullReview } from "./pull-review.ts";
+import { connectRows, KEY_DETAILS, type ConnectChoice } from "./connect.ts";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
@@ -197,7 +198,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm";
+type Mode = "compose" | "connect" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm";
 const pullReviewModes: Mode[] = ["pull-review", "pull-review-note", "pull-review-files", "review-run", "review-model"];
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
@@ -491,6 +492,15 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     try { await action(); } catch (error) { setNotice(error instanceof Error ? error.message : "Operation failed. The draft is preserved.", true); }
   };
   const command = (command: Command) => perform(() => client.command(command));
+  const connectProvider = (choice: ConnectChoice) => perform(async () => {
+    if (choice.kind === "key") {
+      const details = KEY_DETAILS[choice.id];
+      if (details) { setMode("compose"); setNotice(`Type ${details} with your own values. The key is asked for next, in a masked field.`); return; }
+      setTokenKind("hosted-key"); setTokenServer(choice.id); setTokenValue(""); setMode("mcp-token"); return;
+    }
+    setMode("compose");
+    if (choice.kind === "copilot") await client.command({ type: "provider.login" }); else await client.models.hosted.login(choice.id);
+  });
   const saveKupo = (save: () => Promise<unknown>) => {
     if (kupoPending.current) return;
     kupoPending.current = true; setKupoSaving(true);
@@ -912,6 +922,13 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       await consumed();
       return;
     }
+    if (name === "/connect" && (!argument || argument === "copilot")) {
+      if (held) throw new Error("Connecting a provider needs an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      if (argument) await connectProvider({ kind: "copilot" }); else setMode("connect");
+      await consumed();
+      return;
+    }
     const claudeArgument = name === "/models" ? /^claude(?:\s+(.*))?$/.exec(argument) : null;
     if (claudeArgument) {
       if (held) throw new Error("Claude Code is updated only by an explicit unheld command. Held input was not executed.");
@@ -961,7 +978,6 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (!session || !editor) {
       if (name === "/new" && (!argument || argument === "global")) await newSession(true);
       else if (name === "/open" && argument) await openProject(argument);
-      else if (name === "/connect" && !argument) await client.command({ type: "provider.login" });
       else if (name === "/connect" && (argument === "chatgpt" || argument === "openrouter")) await client.models.hosted.login(argument);
       else if (name === "/profiles" && !argument) await openProfiles();
       else if (name === "/settings" && !argument) setMode("settings");
@@ -1283,7 +1299,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (key.name === "q" || key.name === "c") void perform(quit);
     else if (key.name === "o") setMode("project");
     else if (key.name === "n") void perform(newSession);
-    else if (key.name === "l") void command({ type: "provider.login" });
+    else if (key.name === "l") setMode("connect");
     else if (key.name === "m") setMode("models");
     else if (key.name === "p") setMode("sessions");
     else if (key.name === "k") setMode("help");
@@ -1820,6 +1836,11 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               } else setMode("pull-review");
             }); }} />
           <text fg={colors.muted} height={2} flexShrink={0}>Enter picks or drops a file. Files left out are named in the preview and to the reviewer. Esc returns to the chat.</text></box> :
+        mode === "connect" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Connect a provider</text>
+          <ThemedSelect key="tui-connect" id="tui-connect" focused flexGrow={1} options={connectRows(snapshot?.provider).map(({ choice, ...row }) => ({ ...row, value: JSON.stringify(choice) }))}
+            onSelect={(_, option) => { const row = connectRows(snapshot?.provider).find((entry) => JSON.stringify(entry.choice) === option?.value); if (row) void connectProvider(row.choice); }} />
+          <text fg={colors.muted} height={3} flexShrink={0}>Enter chooses. Moguri opens no browser and keeps credentials in your OS keychain. /local-models explains your own model server; coding agents such as Claude Code and Codex are turned on in /settings. Esc returns.</text></box> :
         mode === "accounts" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Agent accounts and their usage</text>
           <text fg={colors.muted} flexShrink={0}>* is the account new turns use; a running turn keeps its account. Moguri never signs in: run the shown sign-in command in your own terminal, then read the states again.</text>
@@ -1937,7 +1958,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               key: `runtime-review:${model.id}`, name: `Review exact runtime version / ${model.name}`, description: "Separate actual-user review of a configured compatible immutable llama.cpp command; no model selection.",
               provider: modelProviderName(model, snapshot?.provider.catalogue), model,
             }))]}
-            empty={session?.controls.env === "Remote" ? "No model approved on this Remote host. Use /ssh probe; explicitly allow scoped Copilot access or configure remote endpoints." : "No available models. Ctrl+L connects Copilot; /local-models explains explicit local endpoint setup."}
+            empty={session?.controls.env === "Remote" ? "No model approved on this Remote host. Use /ssh probe; explicitly allow scoped Copilot access or configure remote endpoints." : "No available models. Ctrl+L connects a provider; /local-models explains explicit local endpoint setup."}
             onSelect={({ key }) => {
               if (!session) { setNotice("Create a chat with Ctrl+N before choosing its model."); return; }
               const kind = key.slice(0, key.indexOf(":")), id = key.slice(kind.length + 1);
@@ -2013,7 +2034,7 @@ Enter sends; Shift+Enter is newline; Cmd/Ctrl+Enter holds without running.
 Shift+Cmd/Ctrl+Enter sends now. Ctrl+C saves and leaves this TUI; /stop stops the turn.
 Existing shortcut aliases remain available for compatibility.
 
-/connect | /cancel-login | /disconnect | /models | /model ID
+/connect (Ctrl+L) lists every provider you can connect | /cancel-login | /disconnect | /models | /model ID
 In /models and the Kupo decision model list, type to filter by model, provider or AI lab.
 Backspace edits the filter; Esc clears it, then returns. Up/Down skip provider headings.
 Ctrl+T stars or unstars the highlighted model; starred models are listed first.
@@ -2037,7 +2058,7 @@ queue or withdraw a note, prompt or stop a background session, take one over as 
 /review-notes pr [PROJECT] NUMBER reviews a GitHub pull request without a chat: its state, a cost preview to
 confirm, picked files, running reviews, notes, and sending notes to that pull request's chat when it has one.
 /settings, Review model, chooses the reviewer (none by default; never an agent harness or Kupo).
-/connect chatgpt|openrouter signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
+/connect chatgpt|openrouter|copilot signs in; /api-key PROVIDER (bedrock REGION, azure ENDPOINT DEPLOYMENT=MODEL...) opens masked key input; /login-code PROVIDER pastes a redirect URL
 /disconnect PROVIDER removes a hosted provider's stored credential
 /model-settings [JSON|reset] configures working context/thinking via the shared SDK
 /local-models [refresh] inspects configured endpoints without inference or host scans
@@ -2141,7 +2162,7 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
         mode === "queue" ? <scrollbox flexGrow={1} focused><text fg={colors.accent}>Held prompts do not run. /run ID releases one. /edit, /remove, /reorder and /copy ID manage prompts.</text>{session?.queue.map((item) => <text key={item.id} fg={colors.foreground}>{safe(`\n${item.id} [${item.held ? "held" : item.delivery}]\n${item.text}\n${item.attachments.map((attachment) => `${attachment.path} [${attachmentStatus(attachment)}] ${attachment.id}`).join("\n")}\n`)}</text>)}</scrollbox> :
           <scrollbox id="tui-transcript" ref={transcript} key={`conversation-${session?.id ?? "empty"}`} flexGrow={1} minHeight={0} stickyScroll={followTranscript} stickyStart="bottom">
             {!session?.messages.length && !session?.skillLoadSequence && <box flexDirection="column" paddingY={1} gap={1}>
-              <text fg={colors.accent}><strong>What are we working on?</strong></text><text fg={colors.muted}>{session ? `${session.controls.modelId ? "Write a prompt to begin." : "Choose /models, then write a prompt."}\nTools follow this session's approval rules.` : "/new global starts a chat. /open PATH adds a project.\n/connect starts Copilot login. /help shows commands."}</text></box>}
+              <text fg={colors.accent}><strong>What are we working on?</strong></text><text fg={colors.muted}>{session ? `${session.controls.modelId ? "Write a prompt to begin." : "Choose /models, then write a prompt."}\nTools follow this session's approval rules.` : "/new global starts a chat. /open PATH adds a project.\n/connect lists model providers. /help shows commands."}</text></box>}
             {!detailed && (session?.messages.length ?? 0) > 150 && <text fg={colors.muted}>Showing the latest 150 messages. F2 or /details reads the full retained conversation.</text>}
             {session?.messages.slice(detailed ? 0 : -150).map((message) => <React.Fragment key={`${message.id}:${detailed}`}><TuiMessage message={message} detailed={detailed}
               activeTurnId={session.turnId} settledToolCalls={settledToolCalls} syntaxStyle={markdownStyle} renderMarkdownNode={renderMarkdownNode}
