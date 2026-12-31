@@ -15,7 +15,7 @@ import { waitFor } from "./fixture.ts";
 import { claudeCodeFixture, generatedModels } from "./fixtures/claude-code.ts";
 import { scriptPrograms } from "./fixtures/platform.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
-import { closeTui } from "./fixtures/tui-client.ts";
+import { closeTui, paneText } from "./fixtures/tui-client.ts";
 
 const OLD = "claude-agent.claude-opus-9-1";
 const before = { version: "9.0.1", models: generatedModels("claude-opus-9-1", "claude-opus-8") }, after = { version: "9.0.2", models: generatedModels("claude-opus-9-2", "claude-opus-9-1", "claude-opus-8") };
@@ -82,7 +82,7 @@ test("the built CLI reads, updates and automatically updates Claude Code, and sh
 test("the TUI lists exact versions, pins an older one, updates Claude Code after a confirmation and never replaces a model that is gone", { timeout: ciTime(90_000), ...scriptPrograms }, async () => {
   const fixture = await claudeCodeFixture({ ...before, agents: null, update: { code: 3, output: "generated updater failure" } }), { sdk } = fixture;
   const terminal = await createTestRenderer({ width: 140, height: 60, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
-  const pane = () => terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/\s+/g, " ");
+  const pane = () => paneText(terminal);
   const shows = async (text: string) => {
     const deadline = Date.now() + ciTime(15_000);
     do { await new Promise((done) => setTimeout(done, 15)); await terminal.flush(); if (pane().includes(text)) return; } while (Date.now() < deadline);

@@ -10,7 +10,7 @@ import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewR
 import { pullRequestNumber, reviewProject } from "../apps/cli/src/review.ts";
 import { REVIEW_LIMITS, isRecord, type ReviewNote, type ReviewNotesResponse, type ReviewPreview, type ReviewPullRequestDiffResponse, type ReviewPullRequestState, type ReviewResult, type ReviewRun, type Snapshot } from "@moguri-dev/sdk";
 import { fixtureProvider, waitFor } from "./fixture.ts";
-import { closeTui } from "./fixtures/tui-client.ts";
+import { closeTui, paneText } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 import { githubApplicationFixture } from "./github-workflows-fixture.ts";
 
@@ -40,13 +40,11 @@ async function pullFixture() {
     close: async () => { await f.close(); await model.close(); } };
 }
 
-type Terminal = Awaited<ReturnType<typeof createTestRenderer>>;
-const pane = (terminal: Terminal) => terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/\s+/g, " ");
 async function openTui(p: Awaited<ReturnType<typeof pullFixture>>) {
   const terminal = await createTestRenderer({ width: 150, height: 60, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
   const shows = async (text: string | RegExp) => {
     const deadline = Date.now() + ciTime(12_000);
-    do { await new Promise((done) => setTimeout(done, 15)); await terminal.flush(); if (typeof text === "string" ? pane(terminal).includes(text) : text.test(pane(terminal))) return; } while (Date.now() < deadline);
+    do { await new Promise((done) => setTimeout(done, 15)); await terminal.flush(); if (typeof text === "string" ? paneText(terminal).includes(text) : text.test(paneText(terminal))) return; } while (Date.now() < deadline);
     throw new Error(`The generated TUI never showed ${String(text)}:\n${terminal.captureCharFrame()}`);
   };
   flushSync(() => root.render(createElement(TuiApp, { client: p.sdk })));
@@ -116,11 +114,11 @@ test("/review-notes pr reviews a pull request without any chat after its cost is
     await shows(/generated-owner\/fixture #11: draft at [a-f0-9]{8} .*No review notes yet\. No review has run yet\./);
     await choose(menu, "Preview a review of the whole change");
     await shows("Review this pull request / confirm what is sent and its cost");
-    assert.match(pane(terminal), /Checked against: Generated totals\..*Do not start.*needs a review model/);
+    assert.match(paneText(terminal), /Checked against: Generated totals\..*Do not start.*needs a review model/);
     await choose("tui-review-run", "Start the review"); await shows("Choose a review model first. Nothing was sent.");
     await p.setModel();
     await choose("tui-review-run", "Read the preview again"); await shows("Start the review with this input and cost");
-    assert.match(pane(terminal), /1 request, about \d+ tokens, (about \$|cost unknown)/);
+    assert.match(paneText(terminal), /1 request, about \d+ tokens, (about \$|cost unknown)/);
     assert.equal(p.reviews.length, 0, "a preview calls no model"); assert.equal(p.runs().length, 0);
 
     await choose("tui-review-run", "Start the review with this input and cost");
@@ -128,7 +126,7 @@ test("/review-notes pr reviews a pull request without any chat after its cost is
     assert.equal(p.reviews.length, 1);
     await choose(menu, "Send 2 open notes to a chat [unavailable]"); await shows("No chat owns the branch generated-feature");
     await choose(menu, "[open] generated.ts:1 / issue"); await shows("Generated: the new line drops the total.");
-    assert.match(pane(terminal), /> 1 new generated line/);
+    assert.match(paneText(terminal), /> 1 new generated line/);
     await choose("tui-pull-review-note", "Resolve"); await shows("[resolved] generated.ts:1");
     await choose(menu, "[resolved] generated.ts:1"); await choose("tui-pull-review-note", "Reopen"); await shows("[open] generated.ts:1");
     await choose(menu, "[open] generated.ts:1"); await choose("tui-pull-review-note", "Remove"); await shows("Removed the note on generated.ts:1");
