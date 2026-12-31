@@ -41,6 +41,7 @@ The `moguri` command runs on the current Node.js, which must be
 ```sh
 moguri --help                                    # every command
 moguri tui --project /absolute/path/to/project   # the terminal UI
+moguri serve --pair                              # run Moguri without a window, for your other computers
 moguri worker --stdio                            # on an SSH host: the SDK's remote worker bridge
 ```
 
@@ -55,6 +56,13 @@ checkout; otherwise open the installed app. On Linux, opening links and files
 needs `xdg-utils` and copying needs `wl-clipboard`, `xclip` or `xsel`; Windows
 needs nothing more
 ([platforms](docs/platforms.md)).
+
+To work with Moguri on another computer, start `moguri serve --pair` there and
+pair it with `/hosts add ADDRESS CODE`
+([setup](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/headless-host.md)).
+`/computers` then lists every paired computer and the chats of all of them, those
+that need you first. Enter works on that computer; `/computers here` comes back.
+Work on both sides goes on. `moguri hosts` does the pairing from a script.
 
 `/about` and `moguri about` print the exact TUI, SDK and protocol versions with
 their commits. Standalone installs (npm, Homebrew) check GitHub releases for a

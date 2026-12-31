@@ -270,6 +270,11 @@ export async function fixtureProvider(options: GeneratedProviderOptions = {}) {
     },
   };
 }
+/** Test keys never reach the computer's own keyring. */
+const memoryVault = () => {
+  const secrets = new Map<string, string>();
+  return { read: async (id: string) => secrets.get(id) ?? null, write: async (id: string, value: string) => { secrets.set(id, value); }, remove: async (id: string) => { secrets.delete(id); } };
+};
 export async function setupFixture(options: GeneratedProviderOptions & { workerPath?: string; platform?: PlatformOptions; legacyCandidateJournal?: boolean; legacySessionControlsJournal?: boolean; legacyTurnCheckpointJournal?: boolean; virtualDisk?: VirtualDiskOptions } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "moguri-generated-"));
   const project = join(directory, "project"), home = join(directory, "home");
@@ -300,6 +305,7 @@ export async function setupFixture(options: GeneratedProviderOptions & { workerP
       if (executable === "gh") throw new MoguriError("program_unavailable", "Generated fixture has no GitHub account. Personal authentication is forbidden.");
       return runProgram(executable, args, request);
     }) }, terminal: { ...program, defaultRoot: home, ...options.platform?.terminal, vault: options.platform?.terminal?.vault ?? terminalVault },
+      decisions: { ...options.platform?.decisions, vault: options.platform?.decisions?.vault ?? memoryVault() },
       telemetry: { vault: options.platform?.telemetry?.vault ?? { read: async (id: string) => telemetrySecrets.get(id) ?? null,
         write: async (id: string, value: string) => { telemetrySecrets.set(id, value); }, remove: async (id: string) => { telemetrySecrets.delete(id); } } } };
     // A generated virtual disk stays mounted after the service stops (by design), so the fixture unmounts it before removing its folder.
@@ -308,7 +314,8 @@ export async function setupFixture(options: GeneratedProviderOptions & { workerP
       if (!hdiutilDriver.mounted(mount)) return;
       await hdiutilDriver.detach(mount, AbortSignal.timeout(120_000)).catch(() => runProgram("/usr/bin/hdiutil", ["detach", "-force", mount], { cwd: "/", signal: AbortSignal.timeout(60_000), label: "Generated virtual disk cleanup" }));
     });
-    const service = await startService({ stateDir: join(directory, "state"), provider: fixture.provider, workerPath: options.workerPath, platform, retentionKey: GENERATED_RETENTION_KEY, virtualDisk: options.virtualDisk });
+    const service = await startService({ stateDir: join(directory, "state"), provider: fixture.provider, workerPath: options.workerPath, platform, retentionKey: GENERATED_RETENTION_KEY, virtualDisk: options.virtualDisk,
+      hostAccess: { port: 0 }, pairedHosts: { vault: memoryVault() } });
     let restoreControlsJournal = () => {}, restoreJournal = () => {}, restoreCheckpoints = () => {};
     resources.push(async () => {
       try { await service.close(); } finally { restoreJournal(); restoreControlsJournal(); restoreCheckpoints(); }

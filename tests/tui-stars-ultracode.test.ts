@@ -8,14 +8,12 @@ import { cursorIndex, pickerRows, rowId, STARRED_LABEL, type PickerChoice, type 
 import { MoguriSdk, type ModelInfo, type Session, type Snapshot } from "@moguri-dev/sdk";
 import { localModelId } from "@moguri-dev/sdk/testing";
 import { setupFixture, waitFor } from "./fixture.ts";
-import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
+import { closeTui, paneText, waitTuiFrame } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
 const generated = (id: string, name: string, change: Partial<ModelInfo> = {}): ModelInfo => ({ id, name, contextWindow: 32768, imageInput: false, ...change });
 const entry = (model: ModelInfo, provider: string): PickerItem => ({ key: model.id, name: model.name, description: provider, provider, model });
 const shape = (rows: PickerRow<PickerChoice>[]) => rows.map((row) => row.kind === "heading" ? `# ${row.label} (${row.count})` : `${row.item.section ?? "-"} ${row.item.key}${row.item.starred ? " *" : ""}`);
-// The main pane only: the sidebar sits left of the first vertical rule on each line.
-const pane = (terminal: Awaited<ReturnType<typeof createTestRenderer>>) => terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/\s+/g, " ");
 
 /** Shows the TUI a changed copy of each snapshot, for states the generated service cannot reach without Claude Code or a real usage limit. */
 function showSnapshot(sdk: MoguriSdk, change: (snapshot: Snapshot) => Snapshot): void {
@@ -63,7 +61,7 @@ test("the TUI stars one provider's offering with Ctrl+T, lists it first and sets
   await waitFor(() => sdk.getState().snapshot?.provider.models.some((model) => model.id === twin));
   assert.ok(sdk.getState().snapshot!.provider.models.some((model) => model.id === fixture.modelId), "both providers' offerings of one upstream model are listed");
   const terminal = await createTestRenderer({ width: 120, height: 48, kittyKeyboard: true, exitOnCtrlC: false });
-  const root = createRoot(terminal.renderer), frame = () => pane(terminal);
+  const root = createRoot(terminal.renderer), frame = () => paneText(terminal);
   const favorites = () => sdk.settings.get()?.values.favoriteModels ?? [];
   const open = async () => { terminal.mockInput.pressKey("m", { ctrl: true }); await waitTuiFrame(terminal, "Ctrl+T stars or unstars."); };
   const chosen = async (id: string) => { await waitFor(() => fixture.session().controls.modelId === id); await waitTuiFrame(terminal, "Write a prompt"); };
@@ -123,13 +121,13 @@ test("F11 toggles Ultracode only for a model that accepts it", { timeout: ciTime
   try {
     flushSync(() => root.render(createElement(TuiApp, { client: sdk })));
     await waitTuiFrame(terminal, "Write a prompt");
-    assert.doesNotMatch(pane(terminal), /Ultracode/, "no toggle without a model that accepts Ultracode");
+    assert.doesNotMatch(paneText(terminal), /Ultracode/, "no toggle without a model that accepts Ultracode");
     terminal.mockInput.pressKey("F11"); await new Promise((resolve) => setTimeout(resolve, 60)); await terminal.flush();
     assert.deepEqual(calls, []);
 
     scenario.agent = true; await sdk.refresh();
     await waitTuiFrame(terminal, "Ultracode: off | F11 toggles");
-    assert.match(pane(terminal), /uses more of your plan/);
+    assert.match(paneText(terminal), /uses more of your plan/);
     terminal.mockInput.pressKey("F11");
     await waitTuiFrame(terminal, "Ultracode: on | F11 toggles");
     terminal.mockInput.pressKey("F11");
@@ -154,7 +152,7 @@ test("a chat stopped at a usage limit shows its reset and F10 chooses continue a
     continueAllAtReset: async () => { calls.push(["all"]); return { changed: [fixture.sessionId, "generated-other-chat"], skipped: [{ sessionId: "generated-skipped-chat", reason: "Generated reason." }] }; },
   });
   const terminal = await createTestRenderer({ width: 120, height: 46, kittyKeyboard: true, exitOnCtrlC: false });
-  const root = createRoot(terminal.renderer), frame = () => pane(terminal);
+  const root = createRoot(terminal.renderer), frame = () => paneText(terminal);
   // Banner text wraps, so these waits read the pane with its line breaks folded.
   const shows = async (text: string) => {
     const deadline = Date.now() + ciTime(8000);

@@ -5,7 +5,7 @@ import { applyUpdate, checkForUpdate, installKind, readUpdateState, snoozeUpdate
 import { readFile, stat } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { createRequire } from "node:module";
 import { connectMoguri, loadNotificationSoundFile, saveArtifactExport, stopMoguriService, restartMoguriService, ensureConnection, stateDirectory, waitForStorageRelocation } from "@moguri-dev/sdk/node";
@@ -25,6 +25,8 @@ import { claudeCodeCommand } from "./claude-code.ts";
 import { reviewCommand } from "./review.ts";
 import { queuedSlash } from "./queued-commands.ts";
 import { KupoModeSchema, ScheduledTimingSchema, parseAutomationWorkflow, executeExternalCommand, executeInterruptedCommand, executeUsageCommand } from "@moguri-dev/sdk";
+import { hostname } from "node:os";
+import { hostsSlash } from "@moguri-dev/sdk";
 import { PersonaDefinitionSchema, RoundupFiltersSchema, groupSlash, personasSlash, roundupSummary } from "@moguri-dev/sdk";
 import { parse as parseYaml } from "yaml";
 import { AttentionFiltersSchema, MyWorkFiltersSchema, ProjectWorkspaceModeSchema } from "@moguri-dev/sdk";
@@ -48,7 +50,15 @@ function desktopCheckout(start: string): { root: string; electron: string } {
   throw new Error(`moguri desktop runs only from a Moguri desktop source checkout. ${process.platform === "darwin" ? "Open the installed Moguri app instead." : process.platform === "linux" ? "Start the installed app with moguri-desktop, or open your Moguri AppImage, instead." : process.platform === "win32" ? "Open the installed Moguri app from the Start menu instead." : "The Moguri desktop app is not available on this platform yet."}`);
 }
 
+/** The SDK's own always-on command, in this process, so that signals and exit codes are its own. */
+async function serve(args: string[]): Promise<void> {
+  const command = join(dirname(createRequire(import.meta.url).resolve("@moguri-dev/sdk/package.json")), "bin", "moguri-serve.mjs");
+  process.argv = [process.execPath, command, ...args];
+  await import(pathToFileURL(command).href);
+}
+
 export async function main(argv: string[]): Promise<void> {
+  if (argv[0] === "serve") { await serve(argv.slice(1)); return; }
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     help: { type: "boolean" }, version: { type: "boolean" }, hours: { type: "string" }, session: { type: "string" }, project: { type: "string" }, workspace: { type: "string" }, profile: { type: "string" }, color: { type: "string" },
     "acknowledge-prompt-risk": { type: "boolean" }, "accept-license": { type: "boolean" }, json: { type: "boolean" },
@@ -73,6 +83,9 @@ moguri [tui] [--project PATH]       Terminal client
 moguri about | --version           Installed versions and commits (TUI, bundling app, SDK, protocol)
 moguri update [status|check|apply|snooze [--hours N]]  Standalone TUI updates; a bundled TUI updates with the app
 moguri desktop                    Desktop client, same SDK
+moguri serve [--port NUMBER] [--pair]  Run Moguri without a window for paired computers
+moguri hosts [check|add ADDRESS CODE [NAME]|rename HOST NAME|remove HOST]  Other computers this one works with
+moguri hosts access [on|off|port NUMBER|pair|revoke CLIENT_ID]  Who may work with this computer
 moguri status                     Project/session IDs and current work state
 moguri agent-context              For coding agents: the JSON contract, projects and sessions (docs/agent-cli.md)
 moguri sessions create|send|wait|status|ls|attach --json  Start, prompt and wait for sessions; stable exit codes
@@ -288,6 +301,8 @@ moguri review resolve|reopen PR NOTE_ID --project ID | remove PR NOTE_ID --proje
 moguri review send PR [NOTE_ID...] --project ID [--session CHAT_ID] [--delivery queue|steer]   Open notes to that pull request's chat as one prompt
   --project takes an ID or a unique name. Findings are advice, never an approval, and nothing is posted to GitHub.
 moguri automations list [--project ID | --no-project] | runs [ID]
+moguri automations triggers       Automations that start from an event
+moguri automations webhook-secret  A new secret and the digest a workflow file needs; shown once, stored nowhere
 moguri automations create WORKFLOW_FILE (--project ID | --no-project) [--paused]   YAML/JSON: name, schedule, steps (- prompt: / - script:), controls
 moguri automations update ID WORKFLOW_FILE | enable ID | pause ID | run ID | stop RUN_ID | delete ID [--stop-running]
   Each run starts a new chat in the project. Script steps run repository-trusted scripts Local only, under normal approval.
@@ -916,6 +931,9 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       if (action === "list") output(sdk.getState().snapshot?.commandExecutions.filter((entry) => !values.session || entry.sessionId === values.session));
       else if (action === "read" && args[0]) output(await sdk.commands.read(args[0]));
       else throw new Error("Use commands list [--session ID] or commands read EXECUTION_ID. Inspection never replays input or acknowledges a view.");
+    } else if (group === "hosts") {
+      const result = await hostsSlash(sdk, [action, ...args].filter(Boolean).join(" "), hostname());
+      if (result.kind === "text") console.log(result.text);
     } else if (group === "slash") {
       if (!values.session || !action) throw new Error("Use slash '/COMMAND ARGUMENT' --session ID [--hold]. Text uses the actual ordered service queue.");
       if (/^\/budget\s+(?:set|profile|global)\b/.test(action)) console.error(BUDGET_WARNING);
@@ -966,6 +984,8 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       };
       if (values.project && values["no-project"]) throw new Error("Choose either --project ID or --no-project. Nothing was changed.");
       if (action === "list" || !action) output(sdk.automations.list(values["no-project"] ? null : values.project));
+      else if (action === "triggers") output(sdk.automations.triggers(values["no-project"] ? null : values.project));
+      else if (action === "webhook-secret") output(await sdk.automations.webhookSecret());
       else if (action === "runs") output(sdk.automations.runs(args[0]));
       else if (action === "create" && args[0] && (values.project || values["no-project"])) {
         const { definition, controls } = await workflow(args[0]);
@@ -983,7 +1003,9 @@ Dictation uses a user-downloaded local NVIDIA model, never hosted ASR.
       const schedule = async (path: string) => {
         const file = await stat(path);
         if (!file.isFile() || file.size > 16384) throw new Error("Choose a schedule file of at most 16 KiB. Nothing was saved.");
-        return parseAutomationWorkflow({ name: "Dependency roundup", schedule: parseYaml(await readFile(path, "utf8")), steps: [{ prompt: "Roundup schedule check." }] }).definition.schedule;
+        const { schedule: timed } = parseAutomationWorkflow({ name: "Dependency roundup", schedule: parseYaml(await readFile(path, "utf8")), steps: [{ prompt: "Roundup schedule check." }] }).definition;
+        if (timed.kind === "event") throw new Error("A roundup runs at set times, not from an event. Nothing was saved.");
+        return timed;
       };
       if (!action || action === "show") {
         const roundup = await sdk.roundups.query(values.filters ? parse(RoundupFiltersSchema, JSON.parse(values.filters)) : {});

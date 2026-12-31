@@ -13,6 +13,7 @@ interface TuiCommand { name: string; description: string; argument?: string }
 const localCommands: readonly TuiCommand[] = tuiSlashCommands.map((entry) => entry.name === "connect" ?
   { ...entry, description: "List the model providers you can connect", argument: "[chatgpt|openrouter|copilot]" } : entry);
 export const tuiCommands: readonly TuiCommand[] = [
+  { name: "computers", description: "Work on another paired computer, or open one of its chats", argument: "[NAME|here]" },
   ...localCommands,
   ...slashCommands.filter((entry) => !localCommands.some((local) => local.name === entry.name)),
 ];

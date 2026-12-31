@@ -10,16 +10,14 @@ import { TuiApp } from "../apps/tui/src/App.tsx";
 import { accountRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "../apps/tui/src/steering.ts";
 import { MoguriSdk, externalSessionActions, type AccountUsageRow, type ExternalSession, type ExternalSnapshot, type LimitAlternatives, type ModelInfo, type ReviewPreview, type Session, type Snapshot } from "@moguri-dev/sdk";
 import { setupFixture, waitFor } from "./fixture.ts";
-import { closeTui } from "./fixtures/tui-client.ts";
+import { closeTui, paneText } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
 type Terminal = Awaited<ReturnType<typeof createTestRenderer>>;
-// The main pane only: the sidebar sits left of the first vertical rule on each line.
-const pane = (terminal: Terminal) => terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/\s+/g, " ");
 // Dialog text wraps, so the wait reads the pane with its line breaks folded.
 const reader = (terminal: Terminal) => async (text: string) => {
   const deadline = Date.now() + ciTime(8000);
-  do { await new Promise((resolve) => setTimeout(resolve, 15)); await terminal.flush(); if (pane(terminal).includes(text)) return; } while (Date.now() < deadline);
+  do { await new Promise((resolve) => setTimeout(resolve, 15)); await terminal.flush(); if (paneText(terminal).includes(text)) return; } while (Date.now() < deadline);
   throw new Error(`The generated TUI never showed ${JSON.stringify(text)}:\n${terminal.captureCharFrame()}`);
 };
 const down = (terminal: Terminal, steps: number) => { for (let step = 0; step < steps; step++) terminal.mockInput.pressArrow("down"); };
@@ -122,25 +120,25 @@ test("/external answers one request, withdraws a note, stops and takes over only
     flushSync(() => root.render(createElement(TuiApp, { client: sdk })));
     await shows("Current session");
     await open();
-    assert.match(pane(terminal), /does not own it.*\[\?\] Bash asks permission \/ Generated refactor.*Generated refactor \/ .*Refresh the list/);
+    assert.match(paneText(terminal), /does not own it.*\[\?\] Bash asks permission \/ Generated refactor.*Generated refactor \/ .*Refresh the list/);
 
     terminal.mockInput.pressEnter();
     await shows("Bash asks permission in an external session");
-    assert.match(pane(terminal), /generated command preview.*Return without answering.*Allow this one request.*Deny this one request/);
+    assert.match(paneText(terminal), /generated command preview.*Return without answering.*Allow this one request.*Deny this one request/);
     down(terminal, 1); terminal.mockInput.pressEnter();
     await shows("Allowed that one request.");
     assert.deepEqual(calls, [["respond", "generated-request-1", true]]);
-    assert.doesNotMatch(pane(terminal), /\[\?\] Bash asks permission/, "an answered request leaves the list");
+    assert.doesNotMatch(paneText(terminal), /\[\?\] Bash asks permission/, "an answered request leaves the list");
 
     terminal.mockInput.pressEnter();
     await shows("External session / Generated refactor");
-    assert.match(pane(terminal), /Queue a note.*Send a prompt.*Stop this background session.*Take over in a new Moguri chat.*Withdraw queued note: Generated queued note/);
+    assert.match(paneText(terminal), /Queue a note.*Send a prompt.*Stop this background session.*Take over in a new Moguri chat.*Withdraw queued note: Generated queued note/);
     down(terminal, 4); terminal.mockInput.pressEnter();
     await shows("Withdrew that note. Claude never read it.");
     assert.deepEqual(calls.at(-1), ["withdraw", "generated-note-1"]);
     terminal.mockInput.pressArrow("up"); terminal.mockInput.pressArrow("up"); terminal.mockInput.pressEnter();
     await shows("Stop external session / Generated refactor");
-    assert.match(pane(terminal), /▶ Do not stop Changes nothing Stop this background session/, "the safe choice is first and highlighted");
+    assert.match(paneText(terminal), /▶ Do not stop Changes nothing Stop this background session/, "the safe choice is first and highlighted");
     terminal.mockInput.pressEnter();
     await shows("A note or a prompt fills the command line");
     assert.equal(calls.length, 2, "declining stops nothing");
@@ -160,7 +158,7 @@ test("/external answers one request, withdraws a note, stops and takes over only
     await shows("External session / Generated refactor");
     down(terminal, 3); terminal.mockInput.pressEnter();
     await shows("Take over external session / Generated refactor");
-    assert.match(pane(terminal), /▶ Do not take over Changes nothing Take over in a new Moguri chat/);
+    assert.match(paneText(terminal), /▶ Do not take over Changes nothing Take over in a new Moguri chat/);
     terminal.mockInput.pressEnter();
     await shows("A note or a prompt fills the command line");
     assert.equal(calls.length, 3, "declining takes nothing over");
@@ -175,7 +173,7 @@ test("/external answers one request, withdraws a note, stops and takes over only
     await shows("External session / Generated refactor");
     terminal.mockInput.pressEnter();
     await shows("/external note generated-external-1");
-    assert.doesNotMatch(pane(terminal), /External session \/ Generated refactor/, "the note text is written in the command line");
+    assert.doesNotMatch(paneText(terminal), /External session \/ Generated refactor/, "the note text is written in the command line");
     assert.equal(calls.length, 4, "filling the command queued nothing");
     assert.equal(fixture.requests.length, 0);
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
@@ -194,7 +192,7 @@ test("/usage accounts lists every account and Enter uses one for new turns", { t
     await shows("Current session");
     await terminal.mockInput.typeText("/usage accounts"); terminal.mockInput.pressEnter();
     await shows("Agent accounts and their usage");
-    assert.match(pane(terminal), /\* Claude \/ Default.*Claude \/ Generated Work.*sign in with CLAUDE_CONFIG_DIR=.*Read sign-in states again/);
+    assert.match(paneText(terminal), /\* Claude \/ Default.*Claude \/ Generated Work.*sign in with CLAUDE_CONFIG_DIR=.*Read sign-in states again/);
     terminal.mockInput.pressEnter();
     await shows("Claude already uses Default for new turns.");
     down(terminal, 1); terminal.mockInput.pressEnter();
@@ -231,12 +229,12 @@ test("/review-notes run starts only after the cost preview is confirmed and keep
     await shows("Current session");
     await terminal.mockInput.typeText("/review-notes run"); terminal.mockInput.pressEnter();
     await shows("Review this change / confirm what is sent and its cost");
-    assert.match(pane(terminal), /Do not start.*Start the review \[needs a review model\].*Choose the review model None is set/);
+    assert.match(paneText(terminal), /Do not start.*Start the review \[needs a review model\].*Choose the review model None is set/);
     down(terminal, 1); terminal.mockInput.pressEnter();
     await shows("Choose a review model first. Nothing was sent.");
     down(terminal, 1); terminal.mockInput.pressEnter();
     await shows("An agent harness or Kupo cannot be the reviewer".slice(3));
-    assert.match(pane(terminal), /\* No review model/);
+    assert.match(paneText(terminal), /\* No review model/);
 
     await terminal.mockInput.typeText(model.name);
     await shows(`Filter: ${model.name}`);
@@ -244,7 +242,7 @@ test("/review-notes run starts only after the cost preview is confirmed and keep
     await shows(`The review agent now uses ${model.name}.`);
     assert.equal((await waitFor(() => sdk.settings.get()?.values.review?.model ?? undefined)), fixture.modelId);
     await shows("Start the review with this input and cost");
-    assert.match(pane(terminal), new RegExp(`Choose the review model Now ${model.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    assert.match(paneText(terminal), new RegExp(`Choose the review model Now ${model.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     assert.equal(calls.some(([kind]) => kind === "start"), false, "choosing a model starts nothing");
 
     down(terminal, 1); terminal.mockInput.pressEnter();
@@ -280,8 +278,8 @@ test("F10 at a usage limit lists other accounts and models and switches only to 
     await shows("F10 chooses what happens at the reset.");
     terminal.mockInput.pressKey("F10");
     await shows("Usage limit / what happens at the reset");
-    assert.match(pane(terminal), /Continue on account Generated Work .*Continue on account Generated Spare \[not offered\] Generated Spare is at its own limit\. .*Continue on another model 1 of 2 models offered/);
-    assert.match(pane(terminal), /Another account or model is used only when you pick it here/);
+    assert.match(paneText(terminal), /Continue on account Generated Work .*Continue on account Generated Spare \[not offered\] Generated Spare is at its own limit\. .*Continue on another model 1 of 2 models offered/);
+    assert.match(paneText(terminal), /Another account or model is used only when you pick it here/);
     down(terminal, 5); terminal.mockInput.pressEnter();
     await shows("Generated Spare is at its own limit. Nothing was changed.");
     assert.deepEqual(calls, [], "an account that is not offered is never switched to");
@@ -295,7 +293,7 @@ test("F10 at a usage limit lists other accounts and models and switches only to 
     await shows("Continue this chat on another model");
     await terminal.mockInput.typeText("blocked");
     await shows("Filter: blocked");
-    assert.match(pane(terminal), /Generated Blocked \[not offered\]/);
+    assert.match(paneText(terminal), /Generated Blocked \[not offered\]/);
     terminal.mockInput.pressEnter();
     await shows("Generated Blocked is limited too. Nothing was changed.");
     assert.equal(calls.length, 1);

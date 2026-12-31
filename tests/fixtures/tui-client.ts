@@ -3,6 +3,10 @@ import type { createTestRenderer } from "@opentui/core/testing";
 import type { MoguriSdk } from "@moguri-dev/sdk";
 import { ciTime } from "./time-scale.ts";
 
+/** The main pane as one line: without the sidebar left of the first vertical rule, and with wrapped lines and box borders folded. */
+export const paneText = (terminal: Awaited<ReturnType<typeof createTestRenderer>>): string =>
+  terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/[\s│]+/g, " ");
+
 export async function waitTuiFrame(terminal: Awaited<ReturnType<typeof createTestRenderer>>, text: string) {
   const deadline = Date.now() + ciTime(8000);
   while (Date.now() < deadline) {

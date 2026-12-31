@@ -7,6 +7,7 @@ export async function decisionCommand(sdk: MoguriSdk, action: string | undefined
   if (options.project || options.workspace) throw new Error("Decision scope comes from its actual retained parent session and source; do not override a root or workspace.");
   if (action === "status" && options.session && !args.length) return sdk.decisions.status(options.session);
   if (action === "list" && !args.length) return sdk.decisions.list(options.session);
+  if (action === "providers" && (!args.length || args.length === 1 && args[0] === "check")) return sdk.decisions.providers(args[0] === "check");
   if (action === "read" && args.length === 1) return sdk.decisions.read(args[0]!);
   if (action === "stop" && args.length === 1) return sdk.decisions.stop(args[0]!);
   if (action === "set" && args.length === 1) {
@@ -19,5 +20,5 @@ export async function decisionCommand(sdk: MoguriSdk, action: string | undefined
     if (!settings) throw new Error("Connect to the exact immutable profile before reviewing a decision policy.");
     return sdk.settings.update({ ...settings.values, decisions: policy }, settings.revision);
   }
-  throw new Error("Use decisions status --session ID, list [--session ID], read ID, stop ID or set POLICY.json --confirm-review. These commands cannot run a decision, answer, approve or steer.");
+  throw new Error("Use decisions status --session ID, list [--session ID], providers [check], read ID, stop ID or set POLICY.json --confirm-review. These commands cannot run a decision, answer, approve or steer.");
 }

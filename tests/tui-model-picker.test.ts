@@ -9,7 +9,7 @@ import { defaultKupoSettings, KUPO_MODEL_ID, MoguriSdk, type ModelCatalogue, typ
 import { localModelId } from "@moguri-dev/sdk/testing";
 import { fixtureProvider, setupFixture, waitFor } from "./fixture.ts";
 import { routedFixture } from "./fixtures/single-routing.ts";
-import { closeTui, waitTuiFrame } from "./fixtures/tui-client.ts";
+import { closeTui, paneText, waitTuiFrame } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
 
 const generated = (id: string, name: string, change: Partial<ModelInfo> = {}): ModelInfo => ({ id, name, contextWindow: 32768, imageInput: false, ...change });
@@ -86,7 +86,7 @@ test("the TUI model picker filters as you type, clears with Esc before closing, 
   const terminal = await createTestRenderer({ width: 120, height: 48, kittyKeyboard: true, exitOnCtrlC: false });
   const root = createRoot(terminal.renderer);
   // The main pane only: the sidebar sits left of the first vertical rule on each line.
-  const frame = () => terminal.captureCharFrame().split("\n").map((line) => line.slice(line.indexOf("│") + 1)).join(" ").replace(/\s+/g, " ");
+  const frame = () => paneText(terminal);
   const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 30)); await terminal.flush(); };
   const until = async (read: () => boolean, what: string) => {
     const deadline = Date.now() + ciTime(8000);
