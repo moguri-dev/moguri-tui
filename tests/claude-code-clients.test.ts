@@ -62,7 +62,7 @@ test("the built CLI reads, updates and automatically updates Claude Code, and sh
     const read = await execute();
     assert.deepEqual([read.installation.version, read.installation.latest, read.automaticUpdates], ["9.0.1", "9.0.2", false]);
     assert.match(read.notice!, /9\.0\.1 is outdated; 9\.0\.2 is available/);
-    await assert.rejects(() => execute("update"), /could not list its running sessions.*--confirm-no-sessions/);
+    await assert.rejects(() => execute("update"), /could not list its open sessions.*--confirm-no-sessions/);
     assert.equal(await updates(), 0, "nothing ran without the confirmation");
     await assert.rejects(() => execute("update", "--confirm-no-sessions"), /Updating Claude Code 9\.0\.1 failed\..*code 3.*generated updater failure/);
     assert.equal(sdk.models.claudeInstallation()?.version, "9.0.1");

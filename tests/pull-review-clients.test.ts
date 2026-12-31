@@ -161,7 +161,7 @@ test("the TUI offers files when a change is over the limit, shows refusals and s
     await choose("tui-review-run", "Start the review with this input and cost"); await shows("[open] generated.ts:1 / issue");
     assert.match(JSON.stringify(p.reviews[0]), /huge\.ts/);
 
-    await choose(menu, "[open] generated.ts:1"); await choose("tui-pull-review-note", "Send only this note to"); await shows("explicitly select an available model");
+    await choose(menu, "[open] generated.ts:1"); await choose("tui-pull-review-note", "Send only this note to"); await shows("Choose a model for this chat first");
     assert.equal(p.notes().some((entry) => entry.state === "sent"), false, "a refused send leaves the note open"); await p.chatModel();
     await choose("tui-pull-review-note", "Send only this note to"); await shows("[sent] generated.ts:1");
     await waitFor(() => p.f.session().messages.some((message) => message.role === "user" && message.text.startsWith("Review notes on your change (1):")) || p.f.session().queue.some((item) => item.text.startsWith("Review notes on your change (1):")), ciTime(20_000));
