@@ -13,8 +13,11 @@ import { claudeCodeStatus, claudeCodeSummary, claudeUpdateOutcome, claudeUpdateR
 import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
 import { pullRequestNumber, reviewProject } from "../../cli/src/review.ts";
 import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewRows, pullReviewText, sendableNotes, type PullReview } from "./pull-review.ts";
+import { computerRows, type ComputerChoice } from "./computers.ts";
 import { connectRows, KEY_DETAILS, type ConnectChoice } from "./connect.ts";
 import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
+import { hostname } from "node:os";
+import { hostsSlash, type HostSet, type HostView, type PairedHost } from "@moguri-dev/sdk";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
 import { tuiAbout } from "../../cli/src/build-info.ts";
 import { bundledUpdate, settledUpdate, updateNotice, updatePrompt, type PendingUpdate } from "./update-prompt.ts";
@@ -198,7 +201,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "connect" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm";
+type Mode = "compose" | "connect" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm" | "computers";
 const pullReviewModes: Mode[] = ["pull-review", "pull-review-note", "pull-review-files", "review-run", "review-model"];
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
@@ -216,6 +219,9 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   /** Called after a clean quit when the user chose to restart into a downloaded standalone update. */ restart?: () => void }) {
   const [client, setClient] = useState(initialClient);
   const clients = useRef(new Set([initialClient]));
+  /** The client of this computer. It stays connected while the terminal works on another one. */
+  const home = useRef(initialClient);
+  const [host, setHost] = useState<PairedHost | null>(null), [computers, setComputers] = useState<readonly HostView[]>([]);
   const { snapshot, status, error, events, disk } = useMoguri(client);
   const diskLine = sessionDiskLine(disk);
   const renderer = useRenderer();
@@ -532,7 +538,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       for (const editor of editors.current.values()) await editor.flush();
       if (!queued) await client.commands.detachAll();
       for (const editor of editors.current.values()) editor.dispose();
-      client.disconnect();
+      for (const known of clients.current) known.disconnect();
       if (onQuit) onQuit(); else renderer.destroy();
     } catch (error) { quitting.current = false; throw error; }
   };
@@ -602,19 +608,51 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const openProfiles = async () => { setProfiles((await client.profiles.list()).catalog); setMode("profiles"); };
   const chooseProfile = async (id: string) => {
     if (switchingProfile.current) throw new Error("A profile switch is already in progress.");
+    if (host) throw new Error("Go back to this computer with /computers here before switching profiles.");
     if (editorModes.includes(mode)) throw new Error("Save or discard the local editor before switching profiles.");
     if (snapshot?.jobs.some((job) => job.kind === "voice.record" && job.status === "running")) throw new Error("Stop owned dictation before switching profiles. Audio is not moved.");
     switchingProfile.current = true; setProfilePending(true);
     try {
       for (const editor of editors.current.values()) await editor.flush();
-      const next = await client.profiles.open(id);
-      for (const editor of editors.current.values()) editor.dispose(); editors.current.clear();
-      client.disconnect(); clients.current.delete(client); clients.current.add(next); setClient(next);
-      setSelectedId(null); setArchiveReview(null); setMode("compose"); setTokenValue(""); setTokenServer(""); setSettingsText(""); setCapabilityOutput(""); setNotice("");
-      artifactEditor.current = null; issueEditor.current = { id: null, revision: 0 }; profileEditor.current = null;
-      planEditor.current = null;
+      const next = await client.profiles.open(id); home.current = next;
+      replaceClient(next, null);
     } finally { switchingProfile.current = false; setProfilePending(false); }
   };
+  /** Shows another computer or profile. Nothing of the one that was shown is carried over. */
+  const replaceClient = (next: MoguriSdk, nextHost: PairedHost | null, openedId: string | null = null) => {
+    for (const editor of editors.current.values()) editor.dispose(); editors.current.clear();
+    if (client !== home.current) { client.disconnect(); clients.current.delete(client); }
+    for (const known of clients.current) if (known !== home.current) { known.disconnect(); clients.current.delete(known); }
+    clients.current.add(next); setClient(next); setHost(nextHost);
+    setSelectedId(openedId); setArchiveReview(null); setMode("compose"); setTokenValue(""); setTokenServer(""); setSettingsText(""); setCapabilityOutput(""); setNotice("");
+    artifactEditor.current = null; issueEditor.current = { id: null, revision: 0 }; profileEditor.current = null;
+    planEditor.current = null;
+  };
+  const chooseComputer = async (target: PairedHost | null, sessionId: string | null) => {
+    if ((target?.id ?? null) === (host?.id ?? null)) { if (sessionId) await chooseSession(sessionId); else setMode("compose"); return; }
+    if (switchingProfile.current) throw new Error("A switch is already in progress.");
+    if (editorModes.includes(mode)) throw new Error("Save or discard the local editor before switching computers.");
+    if (snapshot?.jobs.some((job) => job.kind === "voice.record" && job.status === "running")) throw new Error("Stop dictation before switching computers. Audio is not moved.");
+    switchingProfile.current = true; setProfilePending(true);
+    try {
+      // A computer that is gone cannot take the draft; its text must not keep the terminal there without a word.
+      let unsaved = false;
+      for (const editor of editors.current.values()) try { await editor.flush(); } catch (error) { if (status === "connected") throw error; unsaved = true; }
+      const next = target ? await home.current.hosts.connect(target) : home.current;
+      const opened = sessionId && next.getState().snapshot?.sessions.some((entry) => entry.id === sessionId) ? sessionId : null;
+      replaceClient(next, target, opened);
+      setNotice(unsaved ? `The last text typed for ${host?.name ?? "this computer"} could not be saved there.` : sessionId && !opened ? "That chat was deleted." : target ? `Working on ${target.name}. /computers goes back.` : "Back on this computer.");
+    } finally { switchingProfile.current = false; setProfilePending(false); }
+  };
+  useEffect(() => {
+    if (mode !== "computers") return;
+    let set: HostSet | null = null, left = false, stop = () => {};
+    home.current.hosts.open().then((opened) => {
+      if (left) { opened.close(); return; }
+      set = opened; stop = opened.subscribe(() => setComputers([...opened.getState()])); setComputers([...opened.getState()]);
+    }).catch((error: unknown) => { if (!left) setNotice(error instanceof Error ? error.message : "The other computers could not be read."); });
+    return () => { left = true; stop(); set?.close(); };
+  }, [mode]);
   const openProfileEditor = (profile: Profile | null) => { profileEditor.current = profile; setSettingsText(JSON.stringify({ name: profile?.name ?? "", color: profile?.color ?? null }, null, 2)); setMode("profile-editor"); };
   const newSession = async (global = false) => {
     await editor?.flush();
@@ -919,6 +957,21 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       if (held) throw new Error("Steering an external session needs an explicit unheld command. Held input was not executed.");
       requireNavigation();
       if (argument) show(await executeExternalCommand(client, argument)); else setMode("external");
+      await consumed();
+      return;
+    }
+    if (name === "/computers") {
+      if (held) throw new Error("Switching computers needs an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      if (argument === "here") { await consumed(); await chooseComputer(null, null); return; }
+      if (argument) { const target = await home.current.hosts.find(argument); await consumed(); await chooseComputer(target, null); return; }
+      setMode("computers"); await consumed();
+      return;
+    }
+    // The list of paired computers belongs to this computer, also while another one is shown.
+    if (name === "/hosts" && host && !held) {
+      const result = await hostsSlash(home.current, argument, hostname());
+      if (result.kind === "text") show(result.text);
       await consumed();
       return;
     }
@@ -1334,7 +1387,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
         if (event.button !== 0) return; event.preventDefault(); event.stopPropagation();
         void perform(async () => { requireNavigation(); setSidebar(!sidebarVisible); setNavigationFocus(true); });
       }}><text fg={colors.accent}>{sidebarVisible ? "[-] Menu" : "[+] Menu"}</text></box>
-      <text height={1} wrapMode="none" truncate fg={colors.accent}><strong>{"<> moguri"}</strong></text><text height={1} flexGrow={1} wrapMode="none" truncate fg={colors.muted}>  {safe(snapshot?.profile?.name ?? client.profileId)}{width >= 80 ? ` / ${safe(project?.name ?? (session?.repositories ? `${session.repositories.length} repositories` : session?.controls.env === "Local" && session.homeRoot ? "Home (no project)" : session ? "No project" : "Workspace"))}` : ""}{session && width >= 110 ? ` / ${safe(label(session))} (${sessionShortId(session.id)})` : ""}</text>
+      <text height={1} wrapMode="none" truncate fg={colors.accent}><strong>{"<> moguri"}</strong></text><text height={1} flexGrow={1} wrapMode="none" truncate fg={colors.muted}>  {safe(snapshot?.profile?.name ?? client.profileId)}{host ? safe(` on ${host.name}`) : ""}{width >= 80 ? ` / ${safe(project?.name ?? (session?.repositories ? `${session.repositories.length} repositories` : session?.controls.env === "Local" && session.homeRoot ? "Home (no project)" : session ? "No project" : "Workspace"))}` : ""}{session && width >= 110 ? ` / ${safe(label(session))} (${sessionShortId(session.id)})` : ""}</text>
       <text height={1} wrapMode="none" fg={status === "connected" ? colors.accent : colors.attention}>{profilePending ? "Updating profile..." : status}</text>
     </box>
     <box id="tui-navigation" height={width < 40 ? 2 : 1} flexShrink={0} flexDirection="row" flexWrap="wrap">
@@ -1836,6 +1889,15 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               } else setMode("pull-review");
             }); }} />
           <text fg={colors.muted} height={2} flexShrink={0}>Enter picks or drops a file. Files left out are named in the preview and to the reviewer. Esc returns to the chat.</text></box> :
+        mode === "computers" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
+          <text fg={colors.accent} height={1} flexShrink={0}>Computers and their chats</text>
+          <ThemedSelect key="tui-computers" id="tui-computers" focused={!profilePending} flexGrow={1} options={computerRows(computers, host?.id ?? null).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+            onSelect={(_, option) => { if (!option || switchingProfile.current) return; void perform(async () => {
+              const { hostId, sessionId } = JSON.parse(String(option.value)) as ComputerChoice, target = computers.find((view) => (view.host?.id ?? null) === hostId);
+              if (!target) throw new Error("That computer is no longer paired. Nothing was changed.");
+              await chooseComputer(target.host, sessionId);
+            }); }} />
+          <text fg={colors.muted} height={3} flexShrink={0}>Enter works on a computer, or opens a chat there. ! needs you. Work goes on when you leave. /hosts add ADDRESS CODE pairs another one. Files, links and the clipboard are always this terminal's. Esc returns.</text></box> :
         mode === "connect" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Connect a provider</text>
           <ThemedSelect key="tui-connect" id="tui-connect" focused flexGrow={1} options={connectRows(snapshot?.provider).map(({ choice, ...row }) => ({ ...row, value: JSON.stringify(choice) }))}

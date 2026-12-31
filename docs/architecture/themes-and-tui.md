@@ -45,6 +45,13 @@ SDK's `HOSTED_PROVIDERS` plus GitHub Copilot (`apps/tui/src/connect.ts`). Openin
 the list starts no sign-in. `/connect copilot`, `/connect chatgpt` and
 `/connect openrouter` sign in directly.
 
+`/computers` (`apps/tui/src/computers.ts`) lists the paired computers and their
+chats from the SDK's `HostSet`, which is open only while the list is shown.
+Switching replaces the shown client like a profile switch does and carries nothing
+over. This computer's client stays connected, because the other one is reached
+through its service, and it keeps answering `/hosts`. Profiles are switched on this
+computer only.
+
 The model lists (`/models` or Ctrl+M, and Kupo's decision model) have a filter
 line. Typed characters, `j` and `k` included, go to the filter; the list then
 shows the matches of the SDK's `searchModels`, best match first, so a query
