@@ -253,6 +253,7 @@ test("code fences and image/link labels remain text, without grammar downloads o
     flushSync(() => root.render(createElement(TuiApp, { client: sdk, native: { browser: reject, file: reject, copy: reject } })));
     await frameUntil(setup, "const compact = true;");
     await frameUntil(setup, "Generated link");
+    await frameUntil(setup, "Generated image");
     await setup.waitForVisualIdle();
     const frame = setup.captureCharFrame();
     assert.deepEqual(unexpected, [], "Markdown must not fetch unqualified external content");

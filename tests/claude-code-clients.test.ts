@@ -20,6 +20,7 @@ import { closeTui, paneText } from "./fixtures/tui-client.ts";
 const OLD = "claude-agent.claude-opus-9-1";
 const before = { version: "9.0.1", models: generatedModels("claude-opus-9-1", "claude-opus-8") }, after = { version: "9.0.2", models: generatedModels("claude-opus-9-2", "claude-opus-9-1", "claude-opus-8") };
 const installation = (change: Partial<ClaudeInstallation> = {}, update: Partial<ClaudeInstallation["update"]> = {}): ClaudeInstallation => ({ version: "9.0.1", latest: "9.0.2", channel: "latest", outdated: true, models: "reported", modelsDiagnostic: null,
+  signIn: { signedOut: false, available: true, reason: null, running: false, last: null },
   ...change, update: { method: "claude-update", command: "claude update", available: true, reason: null, running: false, last: null, ...update } });
 const status = (value: ClaudeInstallation | null, change: Partial<ClaudeCodeStatus> = {}): ClaudeCodeStatus => ({ installation: value, automaticUpdates: false, diagnostic: null, checking: false, ...change });
 
