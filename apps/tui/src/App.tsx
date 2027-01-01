@@ -649,10 +649,11 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     requireNavigation(); setNavigationFocus(true);
     try {
       await editor?.flush(); setSelectedId(id); setArchiveReview(null); setMode("compose");
-      if (snapshot?.sessions.find((session) => session.id === id)?.unread) await client.sessions.organize(id, { unread: false });
-      const ids = client.getState().snapshot?.attention.filter((entry) => entry.sessionId === id && !entry.deleted && !entry.acknowledged && !["ci", "review-run"].includes(entry.reason)).map((entry) => entry.id) ?? [];
-      if (ids.length) await client.attention.acknowledge(ids.slice(-100));
     } finally { setNavigationFocus(false); }
+    // The chat is on screen from here, so what is typed must reach it while it is marked read.
+    if (snapshot?.sessions.find((session) => session.id === id)?.unread) await client.sessions.organize(id, { unread: false });
+    const ids = client.getState().snapshot?.attention.filter((entry) => entry.sessionId === id && !entry.deleted && !entry.acknowledged && !["ci", "review-run"].includes(entry.reason)).map((entry) => entry.id) ?? [];
+    if (ids.length) await client.attention.acknowledge(ids.slice(-100));
   };
   const openProfiles = async () => { setProfiles((await client.profiles.list()).catalog); setMode("profiles"); };
   const chooseProfile = async (id: string) => {
