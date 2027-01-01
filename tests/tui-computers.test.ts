@@ -62,6 +62,30 @@ test("/computers opens a chat on a paired computer, sends there, keeps this comp
   } finally { farSdk.disconnect(); await closeTui(root, terminal, sdk, async () => { await near.close(); await far.close(); }); }
 });
 
+test("a chat takes typing as soon as it is on screen, while it is still being marked read", { timeout: ciTime(60_000) }, async () => {
+  const fixture = await setupFixture({ responseMode: "text", replyText: "Generated finished reply." });
+  await fixture.configure(); await fixture.send("Generated finished goal."); await fixture.terminal();
+  const sdk = await new MoguriSdk(fixture.service.connection).ready(), other = (await sdk.sessions.create(null)).id!;
+  const terminal = await createTestRenderer({ width: 140, height: 48, kittyKeyboard: true, exitOnCtrlC: false }), root = createRoot(terminal.renderer);
+  let release = () => {}, marking = 0;
+  const held = new Promise<void>((resolve) => { release = resolve; }), acknowledge = sdk.attention.acknowledge.bind(sdk.attention), organize = sdk.sessions.organize.bind(sdk.sessions);
+  sdk.attention.acknowledge = async (...args) => { marking++; await held; return acknowledge(...args); };
+  sdk.sessions.organize = async (...args) => { marking++; await held; return organize(...args); };
+  try {
+    flushSync(() => root.render(createElement(TuiApp, { client: sdk, initialSessionId: other })));
+    await waitTuiFrame(terminal, "Write a prompt");
+    await terminal.mockInput.typeText("/computers"); terminal.mockInput.pressEnter();
+    await waitTuiFrame(terminal, "This computer: connected");
+    const rows = computerRows([{ host: null, sdk, status: "connected", error: null, snapshot: sdk.getState().snapshot }], null);
+    for (let step = rows.findIndex((row) => row.value.includes(fixture.sessionId)); step > 0; step--) terminal.mockInput.pressArrow("down");
+    terminal.mockInput.pressEnter();
+    await waitTuiFrame(terminal, "Generated finished reply.");
+    await waitFor(() => marking);
+    await terminal.mockInput.typeText("Generated early words.");
+    await waitTuiFrame(terminal, "Generated early words.");
+  } finally { release(); await closeTui(root, terminal, sdk, () => fixture.close()); }
+});
+
 test("moguri serve is the SDK's always-on command with its own usage and exit codes", () => {
   const run = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", "apps/cli/src/main.ts", "serve", ...args], { encoding: "utf8", timeout: ciTime(30_000) });
   const help = run("--help"), wrong = run("--port", "80");
