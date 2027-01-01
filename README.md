@@ -57,6 +57,13 @@ needs `xdg-utils` and copying needs `wl-clipboard`, `xclip` or `xsel`; Windows
 needs nothing more
 ([platforms](docs/platforms.md)).
 
+`/one-chat` is one place to write for every project. Say what you want, with files
+(`/attach-file`) and work commands such as `/review`, and Moguri starts it in the
+right project. `/one-chat tasks` replies to a task, opens it or says it went to
+the wrong project; `/one-chat projects` and `/one-chat github` list your projects
+and their open pull requests and alerts. It is experimental and off by default:
+`/one-chat on` turns it on, and the terminal then starts in it.
+
 To work with Moguri on another computer, start `moguri serve --pair` there and
 pair it with `/hosts add ADDRESS CODE`
 ([setup](https://github.com/moguri-dev/moguri-sdk/blob/main/docs/headless-host.md)).

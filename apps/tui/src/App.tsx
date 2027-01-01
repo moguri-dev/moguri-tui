@@ -14,8 +14,10 @@ import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlt
 import { pullRequestNumber, reviewProject } from "../../cli/src/review.ts";
 import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewRows, pullReviewText, sendableNotes, type PullReview } from "./pull-review.ts";
 import { computerRows, type ComputerChoice } from "./computers.ts";
+import { oneChatActionRows, oneChatCardLine, oneChatCommandKind, oneChatGithubRows, oneChatProjectRows, oneChatPullText, oneChatTaskRows, oneChatTuiCommands, type OneChatScreen } from "./one-chat.ts";
+import { executeSlash, isOneChatFeed, oneChatEnabled, oneChatSuggestions, oneChatView, type Attachment, type OneChatView } from "@moguri-dev/sdk";
 import { connectRows, KEY_DETAILS, type ConnectChoice } from "./connect.ts";
-import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiTab } from "./commands.ts";
+import { tuiTabs, tuiCommands, tuiCommandSuggestions, type TuiCommand, type TuiTab } from "./commands.ts";
 import { hostname } from "node:os";
 import { hostsSlash, type HostSet, type HostView, type PairedHost } from "@moguri-dev/sdk";
 import { cursorIndex, modelProviderName, moveCursor, pickerRows, rowId, type PickerChoice, type PickerItem } from "./model-picker.ts";
@@ -201,7 +203,7 @@ export async function waitForCommandFrame(renderer: ReturnType<typeof useRendere
 }
 const label = (session: Session) => sessionTitle(session, 44);
 const NO_REGISTRY: Pick<Snapshot, "registry"> = { registry: [] };
-type Mode = "compose" | "connect" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm" | "computers";
+type Mode = "compose" | "connect" | "project" | "sessions" | "models" | "queue" | "trace" | "command-results" | "help" | "approval" | "approval-choices" | "github-repositories" | "github-clone" | "github-items" | "github-detail" | "my-work" | "session-action" | "settings" | "themes" | "prompt-editor" | "settings-editor" | "project-editor" | "capability-output" | "runtime-review" | "mcp-token" | "issues" | "work-items" | "code-requests" | "issue-editor" | "board-editor" | "artifacts" | "artifact-editor" | "question" | "profiles" | "profile-editor" | "profile-recovery" | "plan-editor" | "continue-work" | "schedule" | "automations" | "kupo-mode" | "kupo-decision" | "repository-import" | "update" | "limit-reset" | "model-providers" | "limit-model" | "external" | "external-session" | "external-approval" | "external-confirm" | "accounts" | "review-run" | "review-model" | "pull-review" | "pull-review-note" | "pull-review-files" | "claude-code" | "claude-code-confirm" | "computers" | "one-chat";
 const pullReviewModes: Mode[] = ["pull-review", "pull-review-note", "pull-review-files", "review-run", "review-model"];
 const editorModes: Mode[] = ["prompt-editor", "settings-editor", "project-editor", "issue-editor", "board-editor", "artifact-editor", "profile-editor", "plan-editor"];
 type ArchiveReview = {
@@ -301,6 +303,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const [externalTarget, setExternalTarget] = useState<string | null>(null), [reviewPreview, setReviewPreview] = useState<ReviewPreview | null>(null);
   const [pullReview, setPullReview] = useState<PullReview | null>(null), reviewPending = useRef(false), reviewText = useRef<ScrollBoxRenderable>(null);
   const [settingsText, setSettingsText] = useState("");
+  const [oneChatScreen, setOneChatScreen] = useState<OneChatScreen>({ view: "tasks", projectId: null }), [oneChatReply, setOneChatReply] = useState(""), oneChatOpened = useRef<MoguriClient | null>(null);
   const settingsRevision = useRef(0);
   const [capabilityOutput, setCapabilityOutput] = useState("");
   const [runtimePreview, setRuntimePreview] = useState<ModelRuntimePreview | null>(null), [runtimeBusy, setRuntimeBusy] = useState(false);
@@ -377,6 +380,45 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (!session) throw new Error("Choose a chat before reviewing its change. Nothing was sent.");
     const preview = await client.review.preview(session.id, target);
     setPullReview(null); setReviewPreview(preview); setMode("review-run");
+  };
+  const openOneChat = async (screen: OneChatScreen | null) => {
+    const current = client.getState().snapshot;
+    if (!current || !oneChatEnabled(current)) throw new Error("One chat is off. /one-chat on turns it on. Moguri then starts work in any of your projects without asking first.");
+    const id = await client.oneChat.open(); await client.refresh(); await chooseSession(id);
+    if (screen) { setOneChatScreen(screen); setMode("one-chat"); }
+  };
+  const openOneChatGithub = async (text: string) => {
+    await openOneChat(null);
+    await reviewAction("Reading your projects' pull requests and alerts from GitHub...", async (current) => {
+      const { items, problems } = await client.oneChat.inbox();
+      if (current()) { setOneChatScreen({ view: "github", text, items, problems }); setMode("one-chat"); }
+    });
+  };
+  /** Puts a text in the one chat's box. A message already being written is never replaced. */
+  const writeOneChat = (text: string) => {
+    if (editor?.getState().text.trim()) throw new Error("Send or clear the message in the box first. Nothing was changed.");
+    fillCommand(text);
+  };
+  const oneChatAction = async (screen: OneChatScreen, value: string) => {
+    const detail = value.slice(value.indexOf(":") + 1);
+    if (value === "return") setMode("compose");
+    else if (value === "tasks") setOneChatScreen({ view: "tasks", projectId: null });
+    else if (value === "projects") setOneChatScreen({ view: "projects" });
+    else if (value === "github") await openOneChatGithub("");
+    else if (value.startsWith("project:")) setOneChatScreen({ view: "tasks", projectId: detail });
+    else if (value.startsWith("task:")) setOneChatScreen({ view: "task", sessionId: detail });
+    else if (value.startsWith("idea:")) writeOneChat(detail);
+    else if (screen.view === "github") {
+      const item = screen.items.find(({ url }) => url === detail);
+      if (item) writeOneChat(`Work on ${item.title} (${item.url})`); else setNotice("This list could not be read. Its reason is on its row.");
+    } else if (screen.view === "task") {
+      const task = client.getState().snapshot?.sessions.find((entry) => entry.id === screen.sessionId);
+      if (!task) throw new Error("That task was deleted. Nothing was sent.");
+      if (value === "reply") { setOneChatReply(""); setOneChatScreen({ view: "reply", sessionId: task.id }); }
+      else if (value === "open") await chooseSession(task.id);
+      else if (value === "stop") { await client.sessions.stop(task.id); setNotice(`Stopping ${sessionTitle(task)}.`); }
+      else if (value === "wrong") { writeOneChat(`"${sessionTitle(task)}" was the wrong project. The right one is `); if (task.turnId) await client.sessions.stop(task.id); }
+    }
   };
   /** Runs one GitHub read or review command at a time. `current` is false once the user went to another screen meanwhile. */
   const reviewAction = async (doing: string, action: (current: () => boolean) => Promise<void>) => {
@@ -475,6 +517,13 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
     if (!value) { value = new DraftEditor(client, session.id, session.draft); editors.current.set(session.id, value); }
     return value;
   }, [client, session?.id]);
+  const oneChat = React.useMemo(() => session && snapshot && isOneChatFeed(snapshot, session.id) ? oneChatView(snapshot) : null, [session?.id, snapshot]);
+  useEffect(() => {
+    // With the mode on, the terminal starts in the one chat, like the desktop. A chat named at the start wins.
+    if (!snapshot || status !== "connected" || oneChatOpened.current === client) return;
+    oneChatOpened.current = client;
+    if (!selectedId && oneChatEnabled(snapshot)) void client.oneChat.open().then(async (id) => { await client.refresh(); setSelectedId(id); }, (error: unknown) => setNotice(error instanceof Error ? error.message : "The one chat could not be opened.", true));
+  }, [client, snapshot, status]);
   useEffect(() => {
     if (snapshot && (!selectedId || !snapshot.sessions.some((session) => session.id === selectedId))) setSelectedId(snapshot.sessions.find((session) => session.status !== "archived")?.id ?? snapshot.sessions[0]?.id ?? null);
     if (snapshot) for (const [id, editor] of editors.current) if (!snapshot.sessions.some((session) => session.id === id)) { editor.dispose(); editors.current.delete(id); }
@@ -953,6 +1002,33 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
       return;
     }
     const consumed = async () => { if (editor && editor.getState().text === text) { editor.edit(""); await editor.flush(); } else if (!session) setStartupCommand(""); };
+    if (name === "/one-chat") {
+      if (held) throw new Error("One chat needs an explicit unheld command. Held input was not executed.");
+      requireNavigation();
+      const [view = "", ...words] = argument.split(/\s+/);
+      if (!["", "tasks", "projects", "github", "on", "off"].includes(view) || words.length && view !== "github") throw new Error("Use /one-chat, /one-chat tasks, projects, github [TEXT], on or off. Nothing was changed.");
+      if (view === "on" || view === "off") { await client.oneChat.setEnabled(view === "on"); await client.refresh(); }
+      await consumed();
+      if (view === "off") setNotice("One chat is off. Every chat and task is kept.");
+      else if (view === "github") await openOneChatGithub(words.join(" "));
+      else await openOneChat(view === "tasks" ? { view, projectId: null } : view === "projects" ? { view } : null);
+      if (view === "on") setNotice("One chat is on. Moguri starts work in any of your projects without asking first. /one-chat off turns it off.");
+      return;
+    }
+    if (oneChat && session && editor) {
+      if (held) throw new Error("One chat sends each message right away. Press Enter; nothing was held.");
+      if (text.startsWith("/") && oneChatCommandKind(text) === "send") {
+        if (name === "/stop") { await client.sessions.stop(session.id); await consumed(); } else await editor.send("auto");
+        return;
+      }
+      if (text.startsWith("/") && !["/external", "/computers", "/hosts", "/otlp", "/stainless", "/interrupted", "/automations", "/usage"].includes(name)) {
+        // The service queues only work commands in this chat, so the terminal runs its own right away. The box is cleared first: an attachment joins the draft.
+        requireNavigation(); await consumed();
+        try { await slashResult(await executeSlash(client, session.id, text, "tui")); }
+        catch (error) { if (!editor.getState().text) editor.edit(text); throw error; }
+        return;
+      }
+    }
     if (name === "/external") {
       if (held) throw new Error("Steering an external session needs an explicit unheld command. Held input was not executed.");
       requireNavigation();
@@ -1898,6 +1974,26 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
               await chooseComputer(target.host, sessionId);
             }); }} />
           <text fg={colors.muted} height={3} flexShrink={0}>Enter works on a computer, or opens a chat there. ! needs you. Work goes on when you leave. /hosts add ADDRESS CODE pairs another one. Files, links and the clipboard are always this terminal's. Esc returns.</text></box> :
+        mode === "one-chat" && oneChat ? <box id="tui-one-chat" flexGrow={1} flexDirection="column" paddingTop={1}>
+          {(() => {
+            const screen = oneChatScreen, card = "sessionId" in screen ? oneChat.cards.find((entry) => entry.sessionId === screen.sessionId) : undefined;
+            const project = (id: string) => snapshot?.projects.find((entry) => entry.id === id)?.name ?? "Removed project";
+            if ("sessionId" in screen && !card) return <text fg={colors.attention}>That task was deleted. Esc returns to the chat.</text>;
+            const rows = screen.view === "tasks" ? oneChatTaskRows(oneChat, screen.projectId, snapshot ? oneChatSuggestions(snapshot) : []) : screen.view === "projects" ? oneChatProjectRows(oneChat) :
+              screen.view === "github" ? oneChatGithubRows(screen, project) : oneChatActionRows(card!, Boolean(snapshot?.sessions.find((entry) => entry.id === card!.sessionId)?.turnId));
+            return <>
+              <text fg={colors.accent} height={1} flexShrink={0}>{safe(card ? card.title : screen.view === "tasks" ? screen.projectId ? `One chat / ${project(screen.projectId)}` : "One chat / Tasks" : screen.view === "projects" ? "One chat / Projects" : `One chat / GitHub${"text" in screen && screen.text ? ` / ${screen.text}` : ""}`)}</text>
+              {card && <><text fg={colors.muted} flexShrink={0}>{safe([oneChatCardLine(card, project(card.projectId)), ...oneChatPullText(card)].join("\n"))}</text>
+                {card.reply && <scrollbox flexGrow={1} minHeight={0}><text fg={colors.foreground}>{safe(card.reply)}</text></scrollbox>}</>}
+              {screen.view === "reply" ? <><text fg={colors.muted} height={1} flexShrink={0}>Your reply goes straight to this task.</text>
+                <ThemedInput id="tui-one-chat-reply" focused value={oneChatReply} placeholder="Write a reply..." onInput={setOneChatReply} onSubmit={(text) => { if (text.trim()) void perform(async () => {
+                  await client.oneChat.reply(screen.sessionId, text); setOneChatReply(""); setMode("compose"); setNotice(`Sent to ${card!.title}.`);
+                }); }} /></> :
+              <ThemedSelect key={`tui-one-chat-${screen.view}-${"projectId" in screen ? screen.projectId : card?.sessionId ?? ""}`} id="tui-one-chat-list" focused {...(card ? { height: 10, flexShrink: 0 } : { flexGrow: 1 })} options={rows.map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+                onSelect={(_, option) => { if (option) void perform(() => oneChatAction(screen, String(option.value))); }} />}
+              <text fg={colors.muted} height={1} flexShrink={0}>{screen.view === "reply" ? "Enter sends. Esc returns to the chat." : "Enter chooses. ! needs you. Esc returns to the chat."}</text>
+            </>;
+          })()}</box> :
         mode === "connect" ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>Connect a provider</text>
           <ThemedSelect key="tui-connect" id="tui-connect" focused flexGrow={1} options={connectRows(snapshot?.provider).map(({ choice, ...row }) => ({ ...row, value: JSON.stringify(choice) }))}
@@ -2222,6 +2318,11 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
         </box> :
         mode === "trace" ? <scrollbox flexGrow={1} focused><text fg={colors.accent}>Client request timings (transport, not server/model execution)</text><text fg={colors.muted}>{safe(JSON.stringify(client.getRequestTimings(), null, 2))}</text><text fg={colors.accent}>Recent events (last 200 received)</text>{events.filter((event) => !session || event.session_id === session.id).map((event) => <text key={event.id} fg={colors.muted}>{safe(`#${event.seq} ${event.event_type}\n${JSON.stringify(event.payload)}\n`)}</text>)}</scrollbox> :
         mode === "queue" ? <scrollbox flexGrow={1} focused><text fg={colors.accent}>Held prompts do not run. /run ID releases one. /edit, /remove, /reorder and /copy ID manage prompts.</text>{session?.queue.map((item) => <text key={item.id} fg={colors.foreground}>{safe(`\n${item.id} [${item.held ? "held" : item.delivery}]\n${item.text}\n${item.attachments.map((attachment) => `${attachment.path} [${attachmentStatus(attachment)}] ${attachment.id}`).join("\n")}\n`)}</text>)}</scrollbox> :
+          oneChat ? <scrollbox id="tui-transcript" ref={transcript} key={`one-chat-${session!.id}`} flexGrow={1} minHeight={0} stickyScroll={followTranscript} stickyStart="bottom">
+            <TuiOneChat view={oneChat} snapshot={snapshot!} detailed={detailed} failure={["failed", "partial"].includes(session!.status) ? session!.lastError ?? "The last message was not handed over." : null} syntaxStyle={markdownStyle} renderMarkdownNode={renderMarkdownNode}
+              open={(sessionId) => { setOneChatScreen({ view: "task", sessionId }); setMode("one-chat"); }} />
+            {editor && <TuiPendingInput editor={editor} />}
+          </scrollbox> :
           <scrollbox id="tui-transcript" ref={transcript} key={`conversation-${session?.id ?? "empty"}`} flexGrow={1} minHeight={0} stickyScroll={followTranscript} stickyStart="bottom">
             {!session?.messages.length && !session?.skillLoadSequence && <box flexDirection="column" paddingY={1} gap={1}>
               <text fg={colors.accent}><strong>What are we working on?</strong></text><text fg={colors.muted}>{session ? `${session.controls.modelId ? "Write a prompt to begin." : "Choose /models, then write a prompt."}\nTools follow this session's approval rules.` : "/new global starts a chat. /open PATH adds a project.\n/connect lists model providers. /help shows commands."}</text></box>}
@@ -2250,8 +2351,8 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
           onMouseDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); setMode("limit-reset"); }}>
           <text fg={colors.attention}>{safe(`[!] ${describeHarnessLimit(limit, limitAutomatic)}. ${limit.resumeAt ? limitAutomatic ? "" : "This chat waits for you. " : `${limitResumeRefusal(limit) ?? ""} `}${retry ? "/interrupted at-reset" : "F10"} chooses what happens at the reset.`)}</text>
         </box>}
-        {mode === "compose" && session && ultracodeModel && <text id="tui-ultracode" fg={session.controls.ultracode ? colors.attention : colors.muted} height={1} flexShrink={0} wrapMode="none" truncate>{`Ultracode: ${session.controls.ultracode ? "on" : "off"} | F11 toggles | Claude Code plans many subagents per task, which uses more of your plan`}</text>}
-        {mode === "compose" && session?.controls.modelId === "kupo" && <text fg={colors.muted} height={1} flexShrink={0}>{safe(`Kupo routing: ${kupoModes.find((mode) => mode.id === session.controls.kupoMode)?.name ?? "Legacy / choose a preference"} | F11 routing | Thinking: automatic | Context: dynamic / maximum per model`)}</text>}
+        {mode === "compose" && session && !oneChat && ultracodeModel && <text id="tui-ultracode" fg={session.controls.ultracode ? colors.attention : colors.muted} height={1} flexShrink={0} wrapMode="none" truncate>{`Ultracode: ${session.controls.ultracode ? "on" : "off"} | F11 toggles | Claude Code plans many subagents per task, which uses more of your plan`}</text>}
+        {mode === "compose" && !oneChat && session?.controls.modelId === "kupo" && <text fg={colors.muted} height={1} flexShrink={0}>{safe(`Kupo routing: ${kupoModes.find((mode) => mode.id === session.controls.kupoMode)?.name ?? "Legacy / choose a preference"} | F11 routing | Thinking: automatic | Context: dynamic / maximum per model`)}</text>}
         {mode === "compose" && continuedWork && <box flexDirection="column" border borderColor={colors.accent} padding={1} flexShrink={0}>
           <text fg={colors.accent}>{safe(`${continuedWork.source.title}: ${continuedWork.status} / one delegated task to its PR`)}</text>
           <text fg={colors.muted}>{safe(continuedWork.diagnostic ?? (continuedWork.prUrl ? `PR: ${continuedWork.prUrl}` : `Open its child in the sessions list, or inspect /kanban work ${continuedWork.id}.`))}</text>
@@ -2308,7 +2409,7 @@ Credentials stay in Moguri's profile-scoped OS keychain.`}</text></scrollbox> :
           error={notice?.error ?? Boolean(error)} keyboard={mode === "compose" && !navigationFocus && !sidebarOnly} /> : null}
         {snapshot?.jobs.filter((job) => job.status === "running" && (!job.sessionId || job.sessionId === session?.id)).slice(-2).map((job) => <text key={job.id} fg={colors.accent}>{safe(`${job.kind}: ${job.progress} (${job.id})`)}</text>)}
         {latestTranscript && <text fg={colors.accent}>Local transcript ready. F4 inserts it into the draft; it is never sent automatically.</text>}
-        {mode === "compose" && session && editor && <TuiComposer key={session.id} editor={editor} session={session} focused={!navigationFocus && !sidebarOnly} compact={compact}
+        {mode === "compose" && session && editor && <TuiComposer key={session.id} editor={editor} session={session} focused={!navigationFocus && !sidebarOnly} compact={compact} {...(oneChat ? { commands: oneChatTuiCommands, placeholder: "Ask for anything, in any project..." } : {})}
           focus={() => setNavigationFocus(false)} submit={() => void perform(() => submit(editor.getState().text))} run={perform} />}
         {mode === "compose" && !session && <box border borderStyle="double" borderColor={colors.accent} paddingX={1} flexShrink={0} title="Commands">
           <ThemedInput id="tui-startup-command" focused value={startupCommand} placeholder="/new global  /open PATH  /connect  /help" onInput={setStartupCommand} onSubmit={(text) => void perform(() => submit(text))} />
@@ -2395,6 +2496,38 @@ export function TuiMessage({ message, detailed, activeTurnId, settledToolCalls, 
     {detailed && message.reasoning && <text fg={colors.muted}>{safe(`Provider-exposed reasoning:\n${message.reasoning}`)}</text>}
     {documents}
   </box>;
+}
+/** D152. The one chat: what was asked, and a card for each task Moguri started for it. */
+function TuiOneChat({ view, snapshot, detailed, failure, syntaxStyle, renderMarkdownNode, open }: {
+  view: OneChatView; snapshot: Snapshot; detailed: boolean; failure: string | null; syntaxStyle: SyntaxStyle; renderMarkdownNode: NonNullable<MarkdownOptions["renderNode"]>; open: (sessionId: string) => void;
+}) {
+  const colors = React.useContext(ThemeContext), hours = clockHours(snapshot.settings.values), entries = view.entries.slice(detailed ? 0 : -150);
+  const title = (id: string) => snapshot.sessions.find((session) => session.id === id)?.title ?? "a deleted chat";
+  const prose = (id: string, text: string) => <markdown id={`tui-prose-${id}`} width="100%" internalBlockMode="top-level" content={safe(text)} syntaxStyle={syntaxStyle} fg={colors.foreground} conceal renderNode={renderMarkdownNode} tableOptions={{ style: "columns", borders: false, cellPaddingY: 0 }} />;
+  const sent = (id: string, text: string, attachments: readonly Attachment[], note: string) => <box key={id} flexDirection="column" marginTop={1} paddingLeft={1} border={["left"]} borderColor={colors.accent} flexShrink={0}>
+    <text height={1} fg={colors.accent}><strong>You</strong>{safe(` / ${note}`)}</text>{text && <text fg={colors.foreground}>{safe(text)}</text>}
+    {attachments.length > 0 && <text fg={colors.accent}>{safe(`Attached: ${attachments.map((attachment) => attachment.path).join(", ")}`)}</text>}</box>;
+  return <>
+    {!view.entries.length && !view.waiting.length && <box flexDirection="column" paddingY={1} gap={1}><text fg={colors.accent}><strong>What should get done?</strong></text>
+      <text fg={colors.muted}>{"Say it in your own words. Moguri finds the right project and starts there without asking.\n/attach-file adds files. /one-chat tasks lists ideas, projects and GitHub."}</text></box>}
+    {view.entries.length > entries.length && <text fg={colors.muted}>Showing the latest 150 entries. F2 or /details reads all of them.</text>}
+    {entries.map((entry) => entry.kind === "user" ? sent(entry.id, entry.text, entry.attachments, formatMessageTime(entry.at, { hours })) :
+      entry.kind === "moguri" ? <box key={entry.id} flexDirection="column" marginTop={1} flexShrink={0}><text height={1} fg={colors.muted}><strong>Moguri</strong>{safe(` / ${formatMessageTime(entry.at, { hours })}`)}</text>{prose(entry.id, entry.text)}</box> :
+      entry.kind === "overlap" ? <text key={entry.id} fg={colors.muted} marginTop={1}>{safe(`"${title(entry.overlap.earlierSessionId)}" and "${title(entry.overlap.laterSessionId)}" change the same files. The later one was told to adapt.`)}</text> :
+      entry.sessionIds.flatMap((id) => view.cards.filter((card) => card.sessionId === id)).map((card) => {
+        const tone = card.state === "needs_you" ? colors.attention : card.state === "failed" ? colors.error : colors.border;
+        return <box key={card.sessionId} id={`tui-one-chat-task-${card.sessionId}`} flexDirection="column" marginTop={1} paddingX={1} border borderColor={tone} flexShrink={0}
+          onMouseDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); open(card.sessionId); }}>
+          <text fg={colors.foreground}><strong>{safe(card.title)}</strong></text>
+          <text fg={tone === colors.border ? colors.muted : tone}>{safe(oneChatCardLine(card, view.projects.find((project) => project.projectId === card.projectId)?.name ?? "Removed project"))}</text>
+          {card.reply && prose(card.sessionId, card.reply)}
+          {card.pullRequests.length > 0 && <text fg={colors.accent}>{safe(oneChatPullText(card).join("\n"))}</text>}
+          <text height={1} fg={colors.muted} wrapMode="none" truncate>/one-chat tasks or a click: reply, open, wrong project{card.state === "working" ? ", stop" : ""}</text>
+        </box>;
+      }))}
+    {view.waiting.map((item) => sent(item.id, item.text, item.attachments, "Waiting"))}
+    {view.busy ? <text fg={colors.muted} marginTop={1}>Finding the right project...</text> : failure && <text fg={colors.error} marginTop={1}>{safe(failure)}</text>}
+  </>;
 }
 export function TuiSkillLoads({ sdk, session, snapshot }: { sdk: MoguriSdk; session: Session; snapshot: Snapshot }) {
   const colors = React.useContext(ThemeContext), activity = useSessionActivity(sdk, session, snapshot);
@@ -2706,11 +2839,11 @@ function TuiPendingInput({ editor }: { editor: DraftEditor }) {
     {input.attachments.length > 0 && <text fg={colors.muted}>{safe(input.attachments.map((attachment) => attachment.path).join("\n"))}</text>}
   </box>;
 }
-function TuiComposer({ editor, session, focused, compact, focus, submit, run }: { editor: DraftEditor; session: Session; focused: boolean; compact: boolean; focus: () => void; submit: () => void; run: (operation: () => Promise<void>) => Promise<void> }) {
+function TuiComposer({ editor, session, focused, compact, commands, placeholder = "Write a prompt...", focus, submit, run }: { commands?: readonly TuiCommand[]; placeholder?: string; editor: DraftEditor; session: Session; focused: boolean; compact: boolean; focus: () => void; submit: () => void; run: (operation: () => Promise<void>) => Promise<void> }) {
   const colors = React.useContext(ThemeContext);
   const draft = useSyncExternalStore(editor.subscribe, editor.getState, editor.getState);
   const limitedSuggestions = compact && Boolean(session.pendingApproval || session.pendingQuestionId);
-  const [suggestionIndex, renderSuggestionIndex] = useState(0), suggestions = tuiCommandSuggestions(draft.text).slice(0, limitedSuggestions ? 1 : compact ? 3 : 6);
+  const [suggestionIndex, renderSuggestionIndex] = useState(0), suggestions = tuiCommandSuggestions(draft.text, commands).slice(0, limitedSuggestions ? 1 : compact ? 3 : 6);
   const suggestionIndexRef = useRef(0);
   const setSuggestionIndex = (value: number) => { suggestionIndexRef.current = value; renderSuggestionIndex(value); };
   useEffect(() => { setSuggestionIndex(0); }, [draft.text]);
@@ -2739,7 +2872,7 @@ function TuiComposer({ editor, session, focused, compact, focus, submit, run }: 
     {/^\/budget\s+(?:set|profile|global)\b/.test(draft.text) && <text fg={colors.attention} height={3} flexShrink={0}>{BUDGET_WARNING} Input reservations use an explicit estimate-based policy, not a billing guarantee.</text>}
     <textarea id="tui-composer" ref={ref} focused={focused} initialValue={draft.text} height="auto" minHeight={limitedSuggestions ? 1 : 2} maxHeight={limitedSuggestions ? 2 : 8} textColor={colors.foreground} backgroundColor={colors.surface}
       onMouseDown={focus}
-      placeholder={session.status === "archived" ? "Archived. /restore returns to this session." : "Write a prompt..."}
+      placeholder={session.status === "archived" ? "Archived. /restore returns to this session." : placeholder}
       keyBindings={[{ name: "return", action: "submit" }, { name: "return", shift: true, action: "newline" },
         { name: "kpenter", action: "submit" }, { name: "kpenter", shift: true, action: "newline" },
         { name: "j", ctrl: true, action: "newline" },

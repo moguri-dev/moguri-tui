@@ -123,6 +123,17 @@ Protocol 141 (D125) adds four things to these screens:
   with one account shows the SDK's reason instead. `/usage account
   add|rename|use|remove|refresh` go to the SDK's `executeUsageCommand`, also
   without a chat. Moguri never signs in.
+- **One chat (D152).** With `experiments.oneChat` on, the terminal starts in
+  the chat `sdk.oneChat.open` returns, unless a chat was named at the start.
+  That chat's transcript shows `oneChatView`: what was asked with its files,
+  and a card per task. `/one-chat tasks|projects|github [TEXT]` opens the lists
+  (`one-chat.ts` builds their rows); a task's screen replies
+  (`sdk.oneChat.reply`), opens it, stops it or starts the sentence that
+  corrects its project. `on` and `off` call `sdk.oneChat.setEnabled`.
+  The box sends the SDK's `ONE_CHAT_COMMANDS` with the message. The service
+  queues nothing else in this chat, so the terminal runs its own screen and
+  file commands directly with `executeSlash`; every other command is refused
+  with the SDK's reason. Held messages are refused: each one is sent at once.
 - **External Claude Code sessions (D127).** `/external`, or `/settings`,
   External sessions, lists the waiting permission requests first and then the
   sessions Moguri watches but does not own. A request opens allow once, deny
