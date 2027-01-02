@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useKeyboard, usePaste, useRenderer, useTerminalDimensions, type InputProps, type SelectProps } from "@opentui/react";
-import { claudeUpdateNotice, ClientError, executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewNoteLocation, reviewPreviewSummary, reviewPullRequestLine, activeReviewRun, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
+import { claudeUpdateNotice, ClientError, executeAutomationsCommand, executeExternalCommand, executeInterruptedCommand, executeUsageCommand, externalFollowed, externalSessionTitle, externalSessionsEnabled, EXTERNAL_UNMETERED_NOTICE, isAgentHarnessModel, reviewNoteLocation, reviewPreviewSummary, reviewPullRequestLine, activeReviewRun, supportsSeveralAccounts, HARNESS_ACCOUNT_SUPPORT, type ReviewPreview, interruptedSessions, executeOtlpCommand, executeStainlessCommand, effectivePrAutomation, PR_AUTOMATION_LABELS, prAutomationDefaults, prAutomationExceptions, prAutomationSourceLabel } from "@moguri-dev/sdk";
 import { CliRenderEvents, SyntaxStyle, TextRenderable, type BoxOptions, type CliRendererFrameEvent, type InputRenderable, type TextareaRenderable, type MarkdownOptions, type ScrollBoxRenderable } from "@opentui/core";
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,7 +10,7 @@ import { appearanceColors, attachmentStatus, attentionSnoozed, compareSessionPri
 import { agentHarnessProduct, describeActivityCall, formatDiskBytes, hostedProvider, parseHostedKeyArgument, approvalProject, commandFamily, RememberApprovalSchema, type VirtualDiskStatus, type GithubItem, type GithubRepository, type GithubResponse, type GithubScope, type SessionChildrenAction } from "@moguri-dev/sdk";
 import { continueWorkInput, parseShellCommand, sessionShortId, DraftEditor, pendingInputStatus, parse, pasteLineCount, parseAttachmentTrigger, attachmentTriggers, SettingsSchema, ProjectSettingsSchema, SYSTEM_PROMPT_WARNING, BUDGET_WARNING, ProfileDraftSchema, defaultBoard, IssueInputSchema, BoardConfigSchema, ArtifactDraftSchema, ArtifactChangesSchema, isRecord, type ContinueWorkReview, type PlanEditorRequest, type ArtifactEditorRequest, type ArtifactExport, type MoguriSdk, type Command, type Session, type PublicMessage, type SlashResult, type Profile, type ProfileCatalog } from "@moguri-dev/sdk";
 import { claudeCodeStatus, claudeCodeSummary, claudeUpdateOutcome, claudeUpdateRefusal, CLAUDE_UPDATE_UNLISTED } from "../../cli/src/claude-code.ts";
-import { accountRows, claudeCodeRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
+import { accountRows, claudeCodeRows, externalActionRows, externalQuestionText, externalRequestRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "./steering.ts";
 import { pullRequestNumber, reviewProject } from "../../cli/src/review.ts";
 import { pullReviewFileRows, pullReviewNoteRows, pullReviewNoteText, pullReviewRows, pullReviewText, sendableNotes, type PullReview } from "./pull-review.ts";
 import { computerRows, type ComputerChoice } from "./computers.ts";
@@ -346,6 +346,7 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
   const external = snapshot?.external, externalOn = snapshot ? externalSessionsEnabled(snapshot.settings.values) : false;
   const externalSession = external?.sessions.find((entry) => entry.id === externalTarget), externalRequest = external?.approvals.find((entry) => entry.id === externalTarget && entry.status === "waiting");
   useEffect(() => { if ((mode === "limit-reset" || mode === "limit-model") && !limit) setMode("compose"); }, [mode, limit]);
+  const externalFollowing = externalSession !== undefined && snapshot ? externalFollowed(externalSession, snapshot.settings.values) : false;
   useEffect(() => { if ((mode === "external-session" || mode === "external-confirm") && !externalSession || mode === "external-approval" && !externalRequest) setMode("external"); }, [mode, externalSession, externalRequest]);
   useEffect(() => { if (mode !== "review-run" && mode !== "review-model") setReviewPreview(null); if (!pullReviewModes.includes(mode)) setPullReview(null); }, [mode]);
   const pullNotes = pullReview ? client.review.pullRequest.notes(pullReview.projectId, pullReview.number) : [], pullRuns = pullReview ? client.review.pullRequest.runs(pullReview.projectId, pullReview.number) : [];
@@ -2045,26 +2046,26 @@ export function TuiApp({ client: initialClient, onQuit, initialSessionId, native
             }); }} />
           <text fg={colors.muted} height={2} flexShrink={0}>Enter opens a request or a session. Only you answer a permission request; one nobody answers goes back to Claude Code's own terminal. Esc returns.</text></box> :
         mode === "external-approval" && externalRequest ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
-          <text fg={colors.accent} height={1} flexShrink={0}>{safe(`${externalRequest.tool} asks permission in an external session`)}</text>
-          <text fg={colors.foreground} flexShrink={0}>{safe(externalRequest.preview ?? "No preview")}</text>
-          <ThemedSelect key="tui-external-approval" id="tui-external-approval" focused flexGrow={1} options={[
-            { name: "Return without answering", value: "return", description: "Claude Code asks in its own terminal when the wait ends" },
-            { name: "Allow this one request", value: "allow", description: "Answers only the hook call that asked. No rule is remembered." },
-            { name: "Deny this one request", value: "deny", description: "Claude Code is told the request was denied" },
-          ]} onSelect={(_, option) => { void perform(async () => {
-            if (option?.value === "allow" || option?.value === "deny") { await client.external.respond(externalRequest.id, option.value === "allow"); setNotice(option.value === "allow" ? "Allowed that one request." : "Denied that one request."); }
+          <text fg={colors.accent} height={1} flexShrink={0}>{safe(externalRequest.questions ? "Claude Code asks you in an external session" : `${externalRequest.tool} asks permission in an external session`)}</text>
+          <text fg={colors.foreground} flexShrink={0}>{safe(externalRequest.questions ? externalQuestionText(externalRequest) : externalRequest.preview ?? "No preview")}</text>
+          <ThemedSelect key="tui-external-approval" id="tui-external-approval" focused flexGrow={1} options={externalRequestRows(externalRequest).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))} onSelect={(_, option) => { void perform(async () => {
+            if (option?.value === "write") { fillCommand(`/external answer ${externalRequest.id} `); return; }
+            if (externalRequest.questions && String(option?.value).startsWith("choice:")) { await client.external.answer(externalRequest.id, [{ choices: [Number(String(option!.value).slice("choice:".length))] }]); setNotice("Sent your answer."); }
+            else if (externalRequest.questions && option?.value === "deny") { await client.external.respond(externalRequest.id, false); setNotice("Told Claude Code that you decline to answer."); }
+            else if (option?.value === "allow" || option?.value === "deny") { await client.external.respond(externalRequest.id, option.value === "allow"); setNotice(option.value === "allow" ? "Allowed that one request." : "Denied that one request."); }
             setMode("external");
           }); }} />
           <text fg={colors.muted} height={1} flexShrink={0}>{safe(`Waits until ${externalRequest.expiresAt}. Esc returns.`)}</text></box> :
         mode === "external-session" && externalSession ? <box flexGrow={1} flexDirection="column" paddingTop={1}>
           <text fg={colors.accent} height={1} flexShrink={0}>{safe(`External session / ${externalSessionTitle(externalSession)}`)}</text>
           <text fg={colors.muted} flexShrink={0}>{safe(`${externalSession.cwd} / ${externalSession.background ? "background session" : "terminal session"}${externalSession.summary ? ` / ${externalSession.summary}` : ""}`)}</text>
-          <ThemedSelect key="tui-external-session" id="tui-external-session" focused flexGrow={1} options={externalActionRows(externalSession, client.external.actions(externalSession.id)).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
+          <ThemedSelect key="tui-external-session" id="tui-external-session" focused flexGrow={1} options={externalActionRows(externalSession, client.external.actions(externalSession.id), externalFollowing).map((row) => ({ ...row, name: safe(row.name), description: safe(row.description) }))}
             onSelect={(_, option) => { void perform(async () => {
-              const row = externalActionRows(externalSession, client.external.actions(externalSession.id)).find((entry) => entry.value === option?.value);
+              const row = externalActionRows(externalSession, client.external.actions(externalSession.id), externalFollowing).find((entry) => entry.value === option?.value);
               if (!row || row.value === "return") { setMode("external"); return; }
               if (row.reason) { setNotice(`${row.reason} Nothing was done.`, true); return; }
               if (row.value === "note" || row.value === "prompt") fillCommand(`/external ${row.value} ${externalSession.id} `);
+              else if (row.value === "follow" || row.value === "unfollow") { await client.external.follow(externalSession.id, row.value === "follow"); setNotice(row.value === "follow" ? "Your paired phones are notified about this session." : "Your paired phones are no longer notified about this session."); }
               else if (row.value === "show") show(await executeExternalCommand(client, `show ${externalSession.id}`));
               else if (row.value === "stop" || row.value === "adopt") { setExternalConfirm(row.value); setMode("external-confirm"); }
               else if (row.value.startsWith("withdraw:")) { await client.external.withdrawNote(row.value.slice("withdraw:".length)); setNotice("Withdrew that note. Claude never read it."); }
@@ -2209,9 +2210,10 @@ for each one not offered; /interrupted alternatives ID and /interrupted switch I
 do the same. Nothing switches by itself.
 /usage accounts lists each agent's accounts and their usage; Enter uses one for new turns.
 /usage account add AGENT NAME|rename AGENT ID NAME|use AGENT ID|remove AGENT ID ID|refresh [AGENT]
-/external lists Claude Code sessions started outside Moguri: answer one permission request,
+/external lists Claude Code sessions started outside Moguri: answer a permission request or a question,
+follow one for phone notifications (follow all for every session),
 queue or withdraw a note, prompt or stop a background session, take one over as a copy.
-/external on|off|refresh|show ID|allow REQUEST|deny REQUEST|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|hook status|hook install|hook remove
+/external on|off|refresh|show ID|allow REQUEST|deny REQUEST|answer REQUEST ANSWER|follow ID|unfollow ID|note ID TEXT|prompt ID TEXT|stop ID|adopt ID|hook status|hook install|hook remove
 /review-notes lists notes on this chat's change; add PATH:LINE TEXT, resolve ID, send, checks, threads.
 /review-notes run [pr] shows what a review sends and costs and starts only when you confirm; stop ends it.
 /review-notes pr [PROJECT] NUMBER reviews a GitHub pull request without a chat: its state, a cost preview to
