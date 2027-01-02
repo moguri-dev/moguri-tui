@@ -7,8 +7,8 @@ import { createElement } from "react";
 import { createTestRenderer } from "@opentui/core/testing";
 import { createRoot, flushSync } from "@opentui/react";
 import { TuiApp } from "../apps/tui/src/App.tsx";
-import { accountRows, externalActionRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "../apps/tui/src/steering.ts";
-import { MoguriSdk, externalSessionActions, type AccountUsageRow, type ExternalSession, type ExternalSnapshot, type LimitAlternatives, type ModelInfo, type ReviewPreview, type Session, type Snapshot } from "@moguri-dev/sdk";
+import { accountRows, externalActionRows, externalQuestionText, externalRequestRows, externalRows, limitAlternativeRows, reviewStartRefusal } from "../apps/tui/src/steering.ts";
+import { MoguriSdk, externalSessionActions, type AccountUsageRow, type ExternalApproval, type ExternalSession, type ExternalSnapshot, type LimitAlternatives, type ModelInfo, type ReviewPreview, type Session, type Snapshot } from "@moguri-dev/sdk";
 import { setupFixture, waitFor } from "./fixture.ts";
 import { closeTui, paneText } from "./fixtures/tui-client.ts";
 import { ciTime } from "./fixtures/time-scale.ts";
@@ -54,11 +54,11 @@ test("external rows list waiting requests first and say why an action is unavail
 
   const context = { enabled: true, hooksInstalled: true };
   const background = externalActionRows(external.sessions[0]!, externalSessionActions(external.sessions[0]!, context));
-  assert.deepEqual(background.map((row) => [row.value, row.reason === undefined]), [["note", true], ["prompt", true], ["stop", true], ["adopt", true], ["withdraw:generated-note-1", true], ["show", true], ["return", true]]);
+  assert.deepEqual(background.map((row) => [row.value, row.reason === undefined]), [["note", true], ["prompt", true], ["stop", true], ["adopt", true], ["withdraw:generated-note-1", true], ["follow", true], ["show", true], ["return", true]]);
   assert.equal(background[4]!.name, "Withdraw queued note: Generated note text");
   const inTerminal = generatedSession({ background: false, state: "working" });
   const terminal = externalActionRows(inTerminal, externalSessionActions(inTerminal, { enabled: true, hooksInstalled: false }));
-  assert.deepEqual(terminal.map((row) => [row.value, row.reason === undefined]), [["note", false], ["prompt", false], ["stop", false], ["adopt", false], ["show", true], ["return", true]]);
+  assert.deepEqual(terminal.map((row) => [row.value, row.reason === undefined]), [["note", false], ["prompt", false], ["stop", false], ["adopt", false], ["follow", true], ["show", true], ["return", true]]);
   assert.match(terminal[0]!.reason!, /hook/);
   assert.match(terminal[1]!.name, /\[unavailable\]$/);
   assert.match(externalActionRows(inTerminal, null)[0]!.reason!, /no longer listed/);
@@ -175,6 +175,59 @@ test("/external answers one request, withdraws a note, stops and takes over only
     await shows("/external note generated-external-1");
     assert.doesNotMatch(paneText(terminal), /External session \/ Generated refactor/, "the note text is written in the command line");
     assert.equal(calls.length, 4, "filling the command queued nothing");
+    assert.equal(fixture.requests.length, 0);
+  } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
+});
+
+test("/external offers a question's options as answers, writes the others on the command line and follows a session", { timeout: ciTime(40_000) }, async () => {
+  const option = (label: string, description: string | null = null) => ({ label, description });
+  const colour = { question: "Which generated colour?", header: "Look", multiSelect: false, options: [option("Red", "Generated warm"), option("Blue")] };
+  const parts = { question: "Which generated parts?", header: null, multiSelect: true, options: [option("Parser"), option("Docs")] };
+  const request = (questions: ExternalApproval["questions"]): ExternalApproval => ({ id: "generated-question-1", externalSessionId: "generated-external-1", tool: "AskUserQuestion", preview: null, requestedAt: at, expiresAt: at, status: "waiting", expiry: null, closedAt: null, questions: questions! });
+  assert.deepEqual(externalRequestRows(request([colour])).map((row) => row.value), ["return", "choice:0", "choice:1", "write", "deny"]);
+  assert.deepEqual(externalRequestRows(request([colour, parts])).map((row) => row.value), ["return", "write", "deny"]);
+  assert.equal(externalQuestionText(request([colour, parts])), "1. Which generated colour?\n   1) Red: Generated warm\n   2) Blue\n2. Which generated parts? (choose any)\n   1) Parser\n   2) Docs");
+  assert.equal(externalQuestionText(request([colour])), "Which generated colour?");
+
+  const fixture = await setupFixture({ exposeModels: true, responseMode: "text" });
+  const sdk = await new MoguriSdk(fixture.service.connection).ready();
+  const scenario: { asks: ExternalApproval["questions"] | null; follow: boolean } = { asks: [colour], follow: false }, calls: unknown[][] = [], projectId = fixture.session().projectId;
+  showSnapshot(sdk, (snapshot) => ({ ...snapshot, settings: { ...snapshot.settings, values: { ...snapshot.settings.values, externalSessions: { enabled: true } } },
+    external: generatedExternal({ sessions: [generatedSession({ projectId, follow: scenario.follow })], approvals: scenario.asks ? [request(scenario.asks)] : [] }) }));
+  await sdk.refresh();
+  Object.assign(sdk.external, {
+    answer: async (...given: unknown[]) => { calls.push(["answer", ...given]); scenario.asks = null; await sdk.refresh(); return {}; },
+    follow: async (id: string, follow: boolean) => { calls.push(["follow", id, follow]); scenario.follow = follow; await sdk.refresh(); return {}; },
+  });
+  const terminal = await createTestRenderer({ width: 130, height: 46, kittyKeyboard: true, exitOnCtrlC: false });
+  const root = createRoot(terminal.renderer), shows = reader(terminal);
+  const open = async () => { await terminal.mockInput.typeText("/external"); terminal.mockInput.pressEnter(); await shows("Claude Code sessions started outside Moguri"); };
+  try {
+    flushSync(() => root.render(createElement(TuiApp, { client: sdk })));
+    await shows("Current session");
+    await open();
+    assert.match(paneText(terminal), /\[\?\] Claude Code asks you \/ Generated refactor/);
+    terminal.mockInput.pressEnter();
+    await shows("Claude Code asks you in an external session");
+    assert.match(paneText(terminal), /Which generated colour\?.*Return without answering.*Red.*Generated warm.*Blue.*Write your own answer.*Don't answer/);
+    down(terminal, 2); terminal.mockInput.pressEnter();
+    await shows("Sent your answer.");
+    assert.deepEqual(calls, [["answer", "generated-question-1", [{ choices: [1] }]]]);
+
+    terminal.mockInput.pressEnter();
+    await shows("External session / Generated refactor");
+    down(terminal, 4); terminal.mockInput.pressEnter();
+    await shows("Your paired phones are notified about this session.");
+    assert.deepEqual(calls.at(-1), ["follow", "generated-external-1", true]);
+    await shows("Stop following");
+    terminal.mockInput.pressEscape(); await shows("Write a prompt...");
+
+    scenario.asks = [colour, parts]; await sdk.refresh();
+    await open(); terminal.mockInput.pressEnter();
+    await shows("2. Which generated parts? (choose any)");
+    down(terminal, 1); terminal.mockInput.pressEnter();
+    await shows("/external answer generated-question-1");
+    assert.equal(calls.length, 2, "filling the command line sends nothing");
     assert.equal(fixture.requests.length, 0);
   } finally { await closeTui(root, terminal, sdk, () => fixture.close()); }
 });
